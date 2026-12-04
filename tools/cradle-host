@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# cradle-host: manage R36S handhelds (Black 134, Purple 164) over USB-C Ethernet.
+# Each unit exposes 10.36.<N>.1 (PC gets 10.36.<N>.2 via DHCP) plus IPv6 link-local fallback.
+#
+# Usage:
+#   cradle-host list                         List connected units (IP, kernel, uptime, battery)
+#   cradle-host ssh [N] [command...]         Shell / command on unit N
+#   cradle-host push [N] LOCAL REMOTE        rsync files/dirs to unit N
+#   cradle-host pull [N] REMOTE LOCAL        rsync files/dirs from unit N
+#   cradle-host run [N] SCRIPT [args...]     Stop ES, run SCRIPT on screen with perfmax, restart ES
+#   cradle-host run-detached [N] SCRIPT ...  Same, surviving USB cable unplug
+#   cradle-host stop-es [N] | start-es [N]   Control EmulationStation
+#   cradle-host verify [N]                   Run full hardware/kernel/USB health probe
+#   cradle-host confirm-dtb [N]              Confirm a pending cradle-dtb-guard trial boot
+#   cradle-host install-overlay [N]          Push & run r36s-cradle overlay installer on unit N
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+
+find_key() {
+  for k in \
+    "${CRADLE_SSH_KEY:-}" \
+    "$HOME/.ssh/cradle_r36s" \
+    "$ROOT/.ssh/cradle_r36s" \
+    "$ROOT/../gameguy/.tools/ssh/gameguy_r36s"; do
+    [ -n "$k" ] && [ -f "$k" ] && { echo "$k"; return 0; }
+  done
+  echo "ERROR: SSH private key not found (set CRADLE_SSH_KEY or place ~/.ssh/cradle_r36s)" >&2
+  exit 1
+}
+
+KEY="$(find_key)"
+SSHO=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5)
+
+# Discover units via host-side gadget MAC: 02:36:00:00:NN:02 (NN = unit id in hex)
+ifaces() {
+  for d in /sys/class/net/*; do
+    [ -r "$d/address" ] || continue
+    m=$(cat "$d/address" 2>/dev/null || true)
+    if [[ "$m" =~ ^02:36:00:00:([0-9a-f]{2}):02$ ]]; then
+      echo "$((16#${BASH_REMATCH[1]})) $(basename "$d")"
+    fi
+  done
+  return 0
+}
+units() { ifaces | cut -d' ' -f1 | sort -un; }
+iface_of() { ifaces | awk -v n="$1" '$1==n {print $2; exit}'; }
+
+pick() {
+  local all
+  all=$(units)
+  if [[ "${1:-}" =~ ^[0-9]+$ ]] && grep -qx "$1" <<<"$all"; then
+    echo "$1 1"
+    return
+  fi
+  local n
+  n=$(wc -l <<<"$all")
+  [ -n "$all" ] || { echo "no R36S unit connected (USB-C data cable in RIGHT OTG port; Cradle USBNet enabled)" >&2; exit 1; }
+  [ "$n" -eq 1 ] || { echo "several units connected: $(tr '\n' ' ' <<<"$all")— specify unit number (e.g. 134 or 164)" >&2; exit 1; }
+  echo "$all 0"
+}
+
+addr() {
+  if ip -4 -o addr show 2>/dev/null | grep -q "10\.36\.$1\.2/"; then
+    echo "10.36.$1.1"
+  else
+    printf 'fe80::36:ff:fe00:%02x01%%%s' "$1" "$(iface_of "$1")"
+  fi
+}
+host() { echo "ark@$(addr "$1")"; }
+rhost() {
+  local a
+  a=$(addr "$1")
+  [[ "$a" == *:* ]] && echo "ark@[$a]" || echo "ark@$a"
+}
+
+cmd="${1:-list}"
+shift || true
+
+case "$cmd" in
+  list)
+    for n in $(units); do
+      printf 'unit %-4s %-34s ' "$n" "$(addr "$n")"
+      ssh "${SSHO[@]}" "$(host "$n")" 'echo "$(uname -r) | dr=$(tr -d "\0" </proc/device-tree/usb@ff300000/dr_mode 2>/dev/null) | up $(cut -d. -f1 /proc/uptime)s | $(cat /sys/class/power_supply/battery/capacity 2>/dev/null)% batt"' 2>/dev/null || echo "(no ssh)"
+    done
+    ;;
+  ssh)
+    read -r N s < <(pick "${1:-}"); [ "$s" = 1 ] && shift
+    exec ssh "${SSHO[@]}" -t "$(host "$N")" "$@"
+    ;;
+  push)
+    read -r N s < <(pick "${1:-}"); [ "$s" = 1 ] && shift
+    rsync -a --info=progress2 -e "ssh ${SSHO[*]}" "$1" "$(rhost "$N"):$2"
+    ;;
+  pull)
+    read -r N s < <(pick "${1:-}"); [ "$s" = 1 ] && shift
+    rsync -a --info=progress2 -e "ssh ${SSHO[*]}" "$(rhost "$N"):$1" "$2"
+    ;;
+  stop-es|start-es)
+    read -r N s < <(pick "${1:-}")
+    ssh "${SSHO[@]}" "$(host "$N")" "sudo systemctl ${cmd%-es} emulationstation"
+    ;;
+  confirm-dtb)
+    read -r N s < <(pick "${1:-}")
+    ssh "${SSHO[@]}" "$(host "$N")" "touch /tmp/cradle-dtb-ok && sleep 2 && ls -la /boot/cradle-dtb-trial 2>&1 || true"
+    ;;
+  verify)
+    read -r N s < <(pick "${1:-}")
+    exec "$ROOT/tools/verify-unit.sh" "$N"
+    ;;
+  install-overlay)
+    read -r N s < <(pick "${1:-}"); [ "$s" = 1 ] && shift
+    echo "==> Syncing r36s-cradle to unit $N:/tmp/r36s-cradle ..."
+    rsync -a --delete --exclude='.git' --exclude='.cache' --exclude='.work' \
+      -e "ssh ${SSHO[*]}" "$ROOT/" "$(rhost "$N"):/tmp/r36s-cradle/"
+    echo "==> Running overlay/install-overlay.sh on unit $N ..."
+    ssh "${SSHO[@]}" -t "$(host "$N")" "sudo bash /tmp/r36s-cradle/overlay/install-overlay.sh $*"
+    ;;
+  run|run-detached)
+    read -r N s < <(pick "${1:-}"); [ "$s" = 1 ] && shift
+    script=$1; shift
+    if [ "$cmd" = run-detached ]; then
+      RUNNER='cat > /tmp/cradle-run.sh; (setsid nohup bash /tmp/cradle-run.sh > /tmp/cradle-run.log 2>&1 < /dev/null &); echo detached'
+    else
+      RUNNER='bash -s'
+    fi
+    ssh "${SSHO[@]}" "$(host "$N")" "$RUNNER" <<EOS
+set -u
+G_GPU=/sys/devices/platform/ff400000.gpu/devfreq/ff400000.gpu/governor
+G_CPU=/sys/devices/system/cpu/cpufreq/policy0/scaling_governor
+G_DMC=/sys/devices/platform/dmc/devfreq/dmc/governor
+restore() {
+  [ -f ~/.asoundrc.cradle-run ] && mv -f ~/.asoundrc.cradle-run ~/.asoundrc
+  echo simple_ondemand | sudo tee \$G_GPU >/dev/null 2>&1 || true
+  echo ondemand | sudo tee \$G_CPU >/dev/null 2>&1 || true
+  echo dmc_ondemand | sudo tee \$G_DMC >/dev/null 2>&1 || true
+  sudo systemctl start emulationstation
+}
+trap restore EXIT
+sudo systemctl stop emulationstation; sleep 1
+for g in \$G_GPU \$G_CPU \$G_DMC; do echo performance | sudo tee \$g >/dev/null 2>&1 || true; done
+[ -f ~/.asoundrc ] && mv -f ~/.asoundrc ~/.asoundrc.cradle-run
+cd "\$(dirname '$script')" && sudo nice -n -19 sudo -u ark bash '$script' $*
+EOS
+    ;;
+  *)
+    sed -n '2,17p' "$0"
+    exit 1
+    ;;
+esac

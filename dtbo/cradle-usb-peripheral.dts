@@ -1,0 +1,16 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * r36s-cradle: Force peripheral-only USB gadget mode on RK3326 (usb@ff300000).
+ * Safe fallback / player-only profile when dual-role host mode is not desired.
+ */
+/ {
+	fragment@0 {
+		target-path = "/usb@ff300000";
+		__overlay__ {
+			dr_mode = "peripheral";
+			status = "okay";
+		};
+	};
+};

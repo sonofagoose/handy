@@ -1,0 +1,52 @@
+fleet:
+  subnet_prefix: "10.36"
+  board_revision: "R36S-V12 2023-08-18"
+  soc: "RK3326"
+  console_profile: "clone type1 panel1"
+  dtb_filename: "rk3326-r36s-type1-panel1-linux.dtb"
+  emmc_size_bytes: 7818182656
+
+units:
+  - id: 134
+    name: "black-134"
+    color: "black"
+    owner: "Morgan"
+    channel: "dev"
+    unit_hash: "8ecf62"
+    emmc_cid_prefix: "150100513732"
+    ip: "10.36.134.1"
+    host_ip: "10.36.134.2"
+    mac_dev: "02:36:00:00:86:01"
+    mac_host: "02:36:00:00:86:02"
+    current_os: "dArkOS4Clone-20261008 + gameguy golden v2 [claimed by prior session; unverified today]"
+    current_kernel: "4.4.189 [claimed by prior session; unverified today]"
+    target_os: "dArkOS4Clone-20261126 + r36s-cradle overlay v3"
+    target_kernel: "5.10.252 (dual-kernel with 4.4.189 fallback)"
+    target_dr_mode: "otg"
+    notes: "Primary development console for Cradle OTG suite, Gameguy, and Handy."
+
+  - id: 164
+    name: "purple-164"
+    color: "purple"
+    owner: "JJ"
+    channel: "stable"
+    unit_hash: "9b4d0e"
+    ip: "10.36.164.1"
+    host_ip: "10.36.164.2"
+    mac_dev: "02:36:00:00:a4:01"
+    mac_host: "02:36:00:00:a4:02"
+    current_os: "dArkOS4Clone-20261008 + gameguy golden v2 [measured on hardware 2026-12-04]"
+    current_kernel: "4.4.189 [measured on hardware 2026-12-04]"
+    current_dr_mode: "peripheral [measured on hardware 2026-12-04]"
+    tf2_card:
+      device: "mmcblk1p1"
+      label: "GAMEGUY"
+      uuid: "FFFF-7485"
+      fstype: "exfat"
+      usable_gib: 28.8
+      mounted: false
+    target_os: "dArkOS4Clone-20261126 + r36s-cradle overlay v3 (promoted after Black 134 soak)"
+    target_kernel: "5.10.252 (dual-kernel with 4.4.189 fallback)"
+    target_dr_mode: "otg (promoted after Black 134 proves dual-role solid)"
+    gameguy_build: "393aec7 (Option A deployed 2026-12-04, awaiting playtest)"
+    notes: "JJ's player console; thermal throttling heavier than Black 134 (maintain 15% CPU margin)."

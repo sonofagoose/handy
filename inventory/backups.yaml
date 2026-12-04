@@ -1,0 +1,44 @@
+# Verified local backup manifest (binary .img blobs live on ThinkPad, never in git)
+host: "Morgan ThinkPad"
+verified_emmc_images:
+  - name: "black-stock-emuelec-emmc-20261112.img"
+    unit: 134
+    path: "/home/moth/Projects/gameguy/.tools/backups/black-stock-emuelec-emmc-20261112.img"
+    bytes: 7818182656
+    sha256: "ae4600446eded1e744b98455ceaaf0768b5c1ee0271f067f1beb6f763c447c0c"
+    verified: "OK (dual-read SHA-256 verified)"
+    duplicate_media: "Also matched byte-for-byte on 32GB SanDisk SL32G FAT32 UUID 3063-3139 (emmc-backups/150100513732-20230216-111121)"
+
+  - name: "purple-stock-emmc-8GB-20261112.img"
+    unit: 164
+    path: "/home/moth/Projects/gameguy/.tools/backups/purple-stock-emmc-8GB-20261112.img"
+    bytes: 7818182656
+    sha256: "1e84eefe5f0c360d8c517d0d781203805c7b9a16f333f5437c25e67c79d0380c"
+    verified: "OK"
+
+  - name: "purple-arkos4clone-emmc-golden-20261112.img"
+    unit: 164
+    path: "/home/moth/Projects/gameguy/.tools/backups/purple-arkos4clone-emmc-golden-20261112.img"
+    bytes: 7818182656
+    sha256: "32403cef7c3ef558c6cc5a02bd0819728378c5b162453ff934573b86bc606346"
+    verified: "OK (dual-read SHA-256 verified)"
+
+  - name: "r36s-arkos4clone-gameguy-v2.img"
+    unit: "shared-golden-v2"
+    path: "/home/moth/Projects/gameguy/.tools/images/r36s-arkos4clone-gameguy-v2.img"
+    bytes: 7818182656
+    notes: "Legacy 20261008 golden image v2 (p1=256M FAT32, p2=6G Linux, p3=1G exFAT)"
+
+player_data_backups:
+  - name: "purple-keep-20261204"
+    unit: 164
+    path: "/home/moth/Projects/gameguy/.tools/backups/purple-keep-20261204/keep"
+    bytes_transferred: 33396292
+    date: "2026-12-04"
+    notes: "Live rsync backup of /roms/ports/gameguy/keep from Purple 164 prior to any OS/SD2 changes."
+
+unverified_or_partial:
+  - name: "r36s-stock-BLACK-2026-11-11.img"
+    path: "/home/moth/r36s-stock-BLACK-2026-11-11.img"
+    bytes: 3317694464
+    notes: "TRUNCATED partial dump (3.09 GiB of a 58.4 GiB FAT32 partition). Do NOT treat as complete ROM backup."

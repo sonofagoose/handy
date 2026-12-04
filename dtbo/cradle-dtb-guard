@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# r36s-cradle device-tree guard (cradle-dtb-guard.service).
+# Runs at boot; does nothing unless /boot/cradle-dtb-trial names a backup DTB.
+# The host confirms a trial boot via `cradle-host confirm-dtb <unit>` (creating /tmp/cradle-dtb-ok).
+# If unconfirmed within 8 minutes (480s), restores the previous DTB and reboots cleanly.
+set -u
+
+TRIAL=/boot/cradle-dtb-trial
+DTB=/boot/rk3326-r36s-type1-panel1-linux.dtb
+[ -f "$TRIAL" ] || exit 0
+
+PREV="/boot/$(head -n1 "$TRIAL")"
+logger "cradle-dtb-guard: trial active (backup: $PREV); waiting up to 480s for /tmp/cradle-dtb-ok"
+
+for i in $(seq 1 480); do
+  if [ -f /tmp/cradle-dtb-ok ]; then
+    rm -f "$TRIAL"
+    sync
+    logger "cradle-dtb-guard: DTB change confirmed after ${i}s"
+    exit 0
+  fi
+  sleep 1
+done
+
+logger "cradle-dtb-guard: NO confirmation in 480s — rolling back to $PREV and rebooting"
+if [ -f "$PREV" ]; then
+  cp -f "$PREV" "$DTB"
+fi
+rm -f "$TRIAL"
+sync
+systemctl reboot

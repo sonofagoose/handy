@@ -1,0 +1,11 @@
+[Unit]
+Description=Cradle USB Ethernet Gadget (CDC-ECM + DHCP + SSH)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/cradle/configfs/gadget-ethernet.sh
+
+[Install]
+WantedBy=multi-user.target

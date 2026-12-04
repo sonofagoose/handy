@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# cradle: unified on-device CLI backend for r36s-cradle (called identically by SSH and Cradle UI).
+#
+# Commands:
+#   cradle status                      Live hardware, kernel, USB OTG, VBUS, battery, temp status
+#   cradle eth                         USB Ethernet gadget (CDC-ECM, 10.36.<N>.1, default/Guest)
+#   cradle dock                        5.10 Composite Dock (Ethernet + TF2 Mass Storage + Serial ACM)
+#   cradle dock-stop                   Leave Composite Dock, remount /roms2, return to Ethernet
+#   cradle link-host                   1-cable Console-to-Console Host (VBUS interlock -> 5V -> peer)
+#   cradle link-guest                  1-cable Console-to-Console Guest (Ethernet gadget)
+#   cradle tether                      Android Phone USB Tethering (rndis_host/cdc_ether -> DHCP)
+#   cradle midi-host                   USB-Host MIDI/Audio (VBUS interlock -> 5V -> ALSA/MIDI)
+#   cradle kernel [status|4.4|5.10]    Show or switch dual kernel while preserving Cradle .dtbo
+#   cradle boot [status|es|gameguy|handy|cradle]  Show or set direct-boot target
+#   cradle netplay [status|host|join|off]         Configure RetroArch static LAN netplay
+#   cradle test-link                   Run 1-cable peer ping/RTT diagnostic (3000x32B + 2000x1400B)
+set -euo pipefail
+
+BASE="/opt/cradle"
+[ -d "$BASE/configfs" ] || BASE="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)/overlay"
+CFG_DIR="$BASE/configfs"
+[ -d "$CFG_DIR" ] || CFG_DIR="/opt/cradle/configfs"
+
+# shellcheck source=overlay/configfs/cradle-common.sh
+source "$CFG_DIR/cradle-common.sh"
+
+cmd="${1:-status}"
+shift || true
+
+case "$cmd" in
+  status)
+    cradle_detect_unit
+    mode="$(cat /run/cradle/mode 2>/dev/null || echo unknown)"
+    role_p="$(cradle_role_path 2>/dev/null || true)"
+    role_v="n/a"; [ -n "$role_p" ] && role_v="$(cat "$role_p" 2>/dev/null || echo n/a)"
+    batt="$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo '?')"
+    bstat="$(cat /sys/class/power_supply/battery/status 2>/dev/null || echo '?')"
+    temp_raw="$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0)"
+    temp_c="$((temp_raw / 1000))"
+    boot_t="$(cat /etc/cradle/boot-target 2>/dev/null || echo es)"
+    fed_s="NO (safe)"; cradle_vbus_fed && fed_s="YES (USB=1 external 5V)"
+    echo "=== CRADLE STATUS ==="
+    echo "Unit      : $CRADLE_UNIT_ID (IP $CRADLE_UNIT_IP, CID ${CRADLE_CID:0:12}...)"
+    echo "Kernel    : $(uname -r)"
+    echo "DTB mode  : $(cradle_dr_mode) | Active role: $role_v | Cradle mode: $mode"
+    echo "VBUS      : external=$fed_s | gpio-100=$(cradle_vbus_gpio_state) | vbus_users=$(cradle_vbus_users)"
+    echo "Extcon    : $(cradle_extcon_summary)"
+    echo "Battery   : ${batt}% (${bstat}) | SoC temp: ${temp_c}C"
+    echo "Boot      : $boot_t | /roms2 mounted: $(mountpoint -q /roms2 && echo yes || echo no)"
+    echo "Net ifaces:"
+    ip -4 -brief addr show | grep -v '^lo ' || true
+    ;;
+  eth|ethernet)
+    exec "$CFG_DIR/role-switch.sh" ethernet
+    ;;
+  dock)
+    exec "$CFG_DIR/role-switch.sh" dock
+    ;;
+  dock-stop)
+    exec "$CFG_DIR/role-switch.sh" dock-stop
+    ;;
+  link-host)
+    exec "$CFG_DIR/role-switch.sh" link-host
+    ;;
+  link-guest)
+    exec "$CFG_DIR/role-switch.sh" link-guest
+    ;;
+  tether)
+    exec "$CFG_DIR/role-switch.sh" tether
+    ;;
+  midi-host)
+    exec "$CFG_DIR/role-switch.sh" midi-host
+    ;;
+  kernel)
+    sub="${1:-status}"
+    if [ "$sub" = "status" ]; then
+      if command -v switch-kernel >/dev/null 2>&1; then
+        echo "boot=$(switch-kernel status 2>/dev/null || echo unknown) running=$(uname -r)"
+      else
+        echo "running=$(uname -r) (switch-kernel not installed on this base OS)"
+      fi
+    elif [ "$sub" = "4.4" ] || [ "$sub" = "5.10" ]; then
+      cradle_sudo switch-kernel "$sub"
+      if [ -x /opt/cradle/hooks/emmc-boot-files-cradle.sh ]; then
+        cradle_sudo /opt/cradle/hooks/emmc-boot-files-cradle.sh /boot "$(cat /etc/cradle/usb-dr-mode 2>/dev/null || echo otg)" --arm-guard
+      fi
+      echo "Kernel switched to $sub with Cradle DTBO + guard armed. Reboot to activate."
+    else
+      echo "Usage: cradle kernel [status|4.4|5.10]" >&2
+      exit 1
+    fi
+    ;;
+  boot)
+    exec /opt/cradle/es/boot-target.sh "${1:-status}" "${2:-}"
+    ;;
+  netplay)
+    exec /opt/cradle/netplay/apply-netplay.sh "${1:-status}" "${2:-}"
+    ;;
+  test-link)
+    peer="$(ip -4 route | awk '/10\.36\.[0-9]+\.0\/24/ {gsub(/\.0\/24/, ".1", $1); print $1; exit}')"
+    [ -n "$peer" ] || { echo "No linked peer subnet 10.36.X.0/24 found. Run 'cradle link-host' first." >&2; exit 1; }
+    echo "==> Benchmarking 1-cable link to $peer ..."
+    echo "-- 3000x32B (100Hz game-state packets):"
+    cradle_sudo ping -q -i 0.01 -c 3000 -s 32 "$peer"
+    echo "-- 2000x1400B (200Hz bulk packets):"
+    cradle_sudo ping -q -i 0.005 -c 2000 -s 1400 "$peer"
+    ;;
+  *)
+    sed -n '2,16p' "$0"
+    exit 1
+    ;;
+esac

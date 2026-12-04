@@ -1,0 +1,10 @@
+[Unit]
+Description=Cradle Device-Tree Guard (Auto-Rollback on Unconfirmed Trial Boot)
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/cradle-dtb-guard
+
+[Install]
+WantedBy=multi-user.target

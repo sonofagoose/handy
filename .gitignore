@@ -1,0 +1,41 @@
+# Local caches, OS images, backups, and ROMs (never commit blobs or secrets)
+.cache/
+.work/
+backups/
+*.img
+*.img.xz
+*.img.gz
+*.7z
+*.7z.*
+*.xz
+*.iso
+*.chd
+*.z64
+*.n64
+*.v64
+*.bin
+*.sfc
+*.smc
+*.gba
+*.gbc
+*.gb
+*.nds
+
+# SSH private/public keys and local authorized_keys
+.ssh/
+ssh/
+keys/
+*authorized_keys
+*id_ed25519*
+*id_rsa*
+*gameguy_r36s*
+*.pem
+*.key
+
+# Compiled DTBO build outputs (rebuilt deterministically by dtbo/build-dtbo.sh)
+dtbo/build/
+
+# Runtime logs and temporary files
+*.log
+*.tmp
+.DS_Store

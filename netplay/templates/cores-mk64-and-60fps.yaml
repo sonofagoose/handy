@@ -1,0 +1,36 @@
+# RetroArch LAN Netplay Core Matrix for RK3326 (dArkOS4Clone-20261126, 5.10.252)
+# Verified over 1-cable USB-C LAN (sub-0.5 ms RTT, 0% packet loss).
+
+targets:
+  - game: "Mario Kart 64"
+    system: "n64"
+    rom_format: ".z64 (uncompressed big-endian — identical SHA-1 required on both units)"
+    cores_to_benchmark:
+      - name: "armn64_libretro (new in 20261126)"
+        notes: "Benchmark framerate + deterministic savestate rollback on 5.10.252 first."
+      - name: "mupen64plus_next_libretro"
+        notes: "Standard libretro core; check savestate speed & frame pacing on RK3326."
+      - name: "km_ludicrousn64_2k22_xtreme_amped"
+        notes: "Fastest 4.4 core; verify whether rollback netplay is stable."
+    native_port_alternative: "PortMaster SpaghettiKart (native decomp port of Mario Kart 64 — runs at locked 60fps on RK3326)"
+
+  - system: "snes"
+    core: "snes9x_libretro"
+    status: "Rock-solid 60fps deterministic rollback netplay (Super Mario Kart, Mario Kart R, Street Fighter II, Turtles in Time)"
+
+  - system: "psx"
+    core: "pcsx_rearmed_libretro"
+    rom_format: ".chd"
+    status: "Rock-solid 60fps netplay (Crash Team Racing, Tekken 3, Wipeout)"
+
+  - system: "gba"
+    core: "mgba_libretro / gpsp_libretro"
+    status: "Rock-solid 60fps"
+
+  - system: "fbneo"
+    core: "fbneo_libretro"
+    status: "Gold-standard deterministic rollback netplay for 2-player arcade"
+
+gameguy_leg4_contract:
+  transport: "UDP/TCP over static 10.36.134.1 <-> 10.36.164.1 (measured < 0.5 ms RTT, 0% loss)"
+  discovery: "Read peer IP from Cradle active link state or static 10.36.<peer>.1"

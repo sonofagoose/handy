@@ -1,0 +1,17 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * r36s-cradle: Enable dual-role USB OTG on RK3326 (usb@ff300000 / Synopsys DWC2).
+ * Uses target-path (not phandle) so it applies cleanly to both 4.4.189 and 5.10.252 DTBs
+ * even when base DTBs lack __symbols__.
+ */
+/ {
+	fragment@0 {
+		target-path = "/usb@ff300000";
+		__overlay__ {
+			dr_mode = "otg";
+			status = "okay";
+		};
+	};
+};
