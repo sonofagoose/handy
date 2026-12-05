@@ -108,12 +108,16 @@ case "$MODE" in
     done
     [ -n "$TIF" ] || { echo "No USB tethering interface detected. Enable 'USB Tethering' on phone." >&2; exit 1; }
     cradle_sudo ip link set "$TIF" up
-    if command -v dhclient >/dev/null 2>&1; then
+    if command -v nmcli >/dev/null 2>&1; then
+      cradle_sudo nmcli dev set "$TIF" managed yes 2>/dev/null || true
+      cradle_sudo nmcli dev connect "$TIF" || true
+      sleep 2
+    elif command -v dhclient >/dev/null 2>&1; then
       cradle_sudo dhclient -v "$TIF"
     elif command -v udhcpc >/dev/null 2>&1; then
       cradle_sudo udhcpc -i "$TIF" -n -q
     else
-      echo "ERROR: Neither dhclient nor udhcpc found." >&2
+      echo "ERROR: No DHCP client (nmcli/dhclient/udhcpc) found." >&2
       exit 1
     fi
     cradle_sudo timedatectl set-ntp 1 2>/dev/null || true
