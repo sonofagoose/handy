@@ -27,9 +27,9 @@ Three layers, so that the bottom one can be changed without redoing the top two.
 
 1. **The game stands on its own.** It gets its own way of reaching the screen, the speaker and the
    buttons (the kernel's display interface, ALSA and the input devices, with no SDL between), and
-   it sets the screen's mode itself. Then it runs from a folder on any R36S system, and no system
-   can quietly put it at the wrong speed again, which is what the black's present system does (see
-   "What is measured"). This work is in `gameguy`.
+   it sets the screen's mode itself, by its timing. Then it runs from a folder on any R36S system,
+   and it gets exactly the mode it asks for: today it takes the first of four modes the black's
+   system lists near 60, which is 59.73 Hz (see "What is measured"). This work is in `gameguy`.
 2. **Cradle is a thin layer on a stock system.** One device-tree overlay, one small service that
    keeps the link, and the menu, with one backend for each family of system. It is installed onto
    an image as released. It is never a fork of one.
@@ -64,7 +64,9 @@ a changed tree. Only the black was tried. And the two conclusions that ended tha
 | vendor 5.10: the gadget says it is an OTG device | `/sys/class/udc/ff300000.usb/is_otg` is 1 | 2026-12-05, read on the black |
 | vendor 5.10: the tree cannot be changed while running | `CONFIG_OF_OVERLAY` is not set | 2026-12-05, `/proc/config.gz` on the black |
 | vendor 5.10: the role-switch code is in the driver | `dwc2.ko` holds "usb-role-switch" and "failed to register role switch"; `CONFIG_USB_ROLE_SWITCH=y` | 2026-12-05, read on the black |
-| vendor 5.10 on the black: the game is not at 60 | a frame every 18.26 ms, 113 of 900 frames ran two steps; the kernel still shows the 58.50 Hz mode (30 MHz, 990 by 518) after the game's switch | 2026-12-05, `gameguy` commit `05d2907` and the commit before it alike |
+| vendor 5.10 on the black: the game's mode | its switch takes, to 35.92 MHz, 999 by 602: 59.73 Hz, with the clock delivered as asked. The system lists 59.73, 59.94, 60.00 and 60.10 under one name | 2026-12-05, the kernel's display state and clock tree read during a run |
+| vendor 5.10 on the black: the line bench | 19,960 lines drawn in 10.70 ms and 29,996 in 13.68 ms, a frame every 16.74 ms; 39,932 in 16.35 ms, late | 2026-12-05, `gameguy` commit `05d2907` |
+| vendor 5.10 on the black: the scripted evening's opening | a frame every 18.26 ms, 113 of 900 frames ran two steps: 8.60 ms of the processor's work and about 24,000 lines are over a frame's budget together. The commit before is the same | 2026-12-05 |
 | vendor 5.10 on the black: the same take as the laptop | 77 lines the same | 2026-12-05 |
 | mainline 7.1.2 (ROCKNIX "b" image, from a card, the black): panel, laptop link, both apps | work, with the `r36s_clone` panel overlay | 2026-12-05 (earlier session) |
 | mainline: sound | none until the plain sound card is switched on in the tree; then a tone was heard | 2026-12-05 (earlier session; Morgan's ears) |
@@ -92,9 +94,10 @@ a changed tree. Only the black was tried. And the two conclusions that ended tha
 Each is small, runs from a card, and writes nothing to a unit's built-in storage. Each needs Morgan
 at the desk for the card and the cable. Any that turns 5 V on waits for his word at that moment.
 
-1. **The game's own 60 Hz on the vendor system.** In `gameguy`: set the mode by its timing through
-   the kernel's display interface. Passes when the black's log says a frame every 16.67 ms and
-   almost no frame runs two steps. This is owed whatever else is decided.
+1. **The game's own way to the screen, on the vendor system.** In `gameguy`: set the mode by its
+   timing through the kernel's display interface, so it gets the 60.00 Hz mode and not the first one
+   near it. Passes when the line bench's log says a frame every 16.67 ms. (Whether the evening's
+   opening then fits a frame is a separate debt in `gameguy`: it is over budget today.)
 2. **The panel at 60 on mainline.** `dtbo/mainline/mipi-panel-60.dts` in place of the card's panel
    overlay. Passes when the game's log says 16.67 ms.
 3. **Sound and the role switch from one overlay.** `dtbo/mainline/cradle-mainline.dts`, with a

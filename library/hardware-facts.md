@@ -36,7 +36,9 @@ Sources:
 |---|---|---|---|
 | Panel | 3.5" IPS 640x480, RGB888, 4-lane MIPI DSI | hardware-target | B |
 | Modes | 58.46 Hz default, 60.02 Hz selectable at runtime | hardware-target | V |
-| Modes on the system of 2026-12-04 (5.10.252) | thirteen, all named `640x480`. The game's switch to 60 does not take: the CRTC stays at 30 MHz, 990 by 518 (58.50 Hz). Its log shows a frame every 18.26 ms and 113 of 900 frames running two steps | read on Black 2026-12-05 (`/sys/kernel/debug/dri/0/state`, the game's log) | V |
+| Modes on the system of 2026-12-04 (5.10.252) | thirteen, all named `640x480`; four are near 60: 59.73, 59.94, 60.00 and 60.10 Hz. The game's switch takes the first: 35.92 MHz, 999 by 602 (59.73 Hz), with `dclk_vopb` delivered as asked. At rest the screen is at 30 MHz, 990 by 518 (58.50 Hz) | read on Black 2026-12-05 during a run (`/sys/kernel/debug/dri/0/state`, `clk_summary`, `dmesg`) | V |
+| The game's line bench on that system | 19,960 lines drawn in 10.70 ms; 29,996 in 13.68 ms; a frame every 16.74 ms. 39,932 in 16.35 ms, late. 29,996 with 20,000 black triangles in 16.23 ms, late | Black 2026-12-05, `gameguy` `05d2907` | V |
+| The scripted evening's opening on that system | a frame every 18.26 ms; 113 of 900 frames ran two steps; 8.60 ms of the processor's work a frame and about 24,000 lines | Black 2026-12-05 | V |
 | ROCKNIX's panel overlay holds the 60 Hz mode | `r36s_clone` lists 31.08 MHz, 1000 by 518 (60.00 Hz as asked); its default is 30 MHz, 990 by 518 | decompiled 2026-12-05 | M |
 | Vendor panel node | `simple-panel-dsi`; default mode clock 30000, h 640,150,50,150, v 480,20,6,12 | original.dtb | V |
 | Matching ROCKNIX overlay | `mipi-panel.dtbo.r36s_clone` has exactly those timings | cache/panel (2026-12-05) | M |
