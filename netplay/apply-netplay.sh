@@ -13,6 +13,7 @@ set_kv() {
   else
     printf '%s = "%s"\n' "$key" "$val" >> "$RA_CFG"
   fi
+  chown ark:ark "$RA_CFG" 2>/dev/null || true
 }
 
 CMD="${1:-status}"

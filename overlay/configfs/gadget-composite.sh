@@ -37,17 +37,24 @@ if [ "$KMM" = "4.4" ]; then
 fi
 
 cradle_vbus_off
+cradle_sudo systemctl stop cradle-dhcp.service 2>/dev/null || true
 cradle_sudo modprobe dwc2 2>/dev/null || true
 cradle_sudo modprobe libcomposite 2>/dev/null || true
+cradle_sudo modprobe usb_f_ecm 2>/dev/null || true
+cradle_sudo modprobe usb_f_acm 2>/dev/null || true
+cradle_sudo modprobe usb_f_mass_storage 2>/dev/null || true
 mountpoint -q /sys/kernel/config || cradle_sudo mount -t configfs none /sys/kernel/config
 
 if ROLE="$(cradle_role_path 2>/dev/null)"; then
-  if [[ "$ROLE" == */usb_role/* ]]; then
-    cradle_write "$ROLE" "device"
-  else
-    cradle_write "$ROLE" "peripheral"
+  CUR="$(cat "$ROLE" 2>/dev/null || true)"
+  if [ "$CUR" != "peripheral" ] && [ "$CUR" != "device" ]; then
+    if [[ "$ROLE" == */usb_role/* ]]; then
+      cradle_write "$ROLE" "device" || true
+    else
+      cradle_write "$ROLE" "peripheral" || true
+    fi
+    sleep 1
   fi
-  sleep 1
 fi
 
 UDC="$(ls /sys/class/udc 2>/dev/null | head -n1 || true)"
@@ -70,7 +77,7 @@ cradle_teardown_gadgets
 G=/sys/kernel/config/usb_gadget/cradle
 cradle_sudo mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409"
 cradle_write "$G/idVendor" "0x1d6b"
-cradle_write "$G/idProduct" "0x0104"
+cradle_write "$G/idProduct" "0x0105"
 cradle_write "$G/bcdDevice" "0x0200"
 cradle_write "$G/bcdUSB" "0x0200"
 cradle_write "$G/bDeviceClass" "0xef"

@@ -65,6 +65,7 @@ if [ -z "$UDC" ]; then
   exit 1
 fi
 
+cradle_sudo systemctl stop cradle-dhcp.service 2>/dev/null || true
 cradle_teardown_gadgets
 
 G=/sys/kernel/config/usb_gadget/cradle
