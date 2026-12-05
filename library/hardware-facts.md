@@ -7,6 +7,9 @@ the software stack changes. Every entry names where it was measured and applies 
 - **M** - mainline (ROCKNIX, Linux 7.1.2, measured 2026-12-05)
 - **B** - both, or hardware that does not depend on the OS
 
+Decision (Morgan, 2026-12-05): ROCKNIX on mainline is the base for the handheld stack.
+Arch R is not evaluated further.
+
 Sources:
 - `gameguy/docs/hardware-target.md` (measured 2026-11-12 .. 2026-11-20)
 - `gameguy/probe/results/` (raw logs per unit and image)
