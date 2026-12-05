@@ -1,5 +1,9 @@
 # r36s-cradle
 
+> **Read `PLAN.md` first.** It holds the decision of 2026-12-05 about where the consoles are going,
+> what is measured, and the experiments that come next. Parts of this README describe the vendor
+> system as the way forward; since that day it is the system the black runs meanwhile.
+
 Console fleet management, cutting-edge **`dArkOS4Clone`** overlay recipe, full USB-C OTG suite, and the singular on-device **`Cradle`** utility for Morgan & JJ's RK3326 R36S-V12 handhelds.
 
 ## Three-Repo Architecture
@@ -15,6 +19,9 @@ Console fleet management, cutting-edge **`dArkOS4Clone`** overlay recipe, full U
 ## Fleet Roles
 
 - **Black `134`** (`unit_id: 8ecf62`, `10.36.134.1`) — **Morgan's Development Console.** All OS upgrades, kernel qualifications (`5.10.252` ↔ `4.4.189`), `.dtbo` / OTG experiments, and active `gameguy` / `handy` builds prove out here first (starting on a spare TF1 SD card before touching internal eMMC).
+- _Since 2026-12-05 both units are development units until the consoles are settled (Morgan: "purple
+  is dev as well as black until we settle on the ultimate shape of things going forward and each
+  console is identical"). What follows was the split before that._
 - **Purple `164`** (`unit_id: 9b4d0e`, `10.36.164.1`) — **JJ's Stable Player Console.** Receives only verified, idempotent promotions after Black `134` passes soak testing and after backing up JJ's save data.
 
 ## Quickstart (Host ThinkPad)

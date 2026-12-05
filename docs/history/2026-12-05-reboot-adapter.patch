@@ -1,0 +1,178 @@
+# Set aside on 2026-12-05.
+#
+# Uncommitted work of an earlier session: on a mainline system it made the host role a change
+# of boot entry and a reboot. Morgan, of that: "the whole point was to avoid the need for a reboot".
+# Kept here so nothing is lost. It is not applied. See PLAN.md.
+
+diff --git a/cradle/bin/cradle b/cradle/bin/cradle
+index 42f71cc..f7f2f69 100755
+--- a/cradle/bin/cradle
++++ b/cradle/bin/cradle
+@@ -71,6 +71,25 @@ case "$cmd" in
+   midi-host)
+     exec "$CFG_DIR/role-switch.sh" midi-host
+     ;;
++  role)
++    sub="${1:-status}"
++    if ! declare -F cradle_platform_host_role >/dev/null; then
++      echo "usb role switching requires a platform adapter (ROCKNIX)" >&2
++      exit 1
++    fi
++    case "$sub" in
++      status)
++        if cradle_platform_host_entry_active; then
++          echo "usb role: host (selected for next boot)"
++        else
++          echo "usb role: peer (default)"
++        fi
++        ;;
++      host) cradle_platform_host_role ;;
++      peer) cradle_platform_peer_role ;;
++      *) echo "Usage: cradle role [status|host|peer]" >&2; exit 1 ;;
++    esac
++    ;;
+   kernel)
+     sub="${1:-status}"
+     if [ "$sub" = "status" ]; then
+diff --git a/cradle/ui/cradle_menu.py b/cradle/ui/cradle_menu.py
+index 021795c..dd14bef 100755
+--- a/cradle/ui/cradle_menu.py
++++ b/cradle/ui/cradle_menu.py
+@@ -37,6 +37,7 @@ MENU = [
+     ("5.10 Composite Dock (ETH + TF2 Drive + Serial)", ["cradle", "dock"]),
+     ("Leave Composite Dock (Remount TF2 -> ETH)", ["cradle", "dock-stop"]),
+     ("Console Link: Host (1-Cable 5V -> Peer)", ["cradle", "link-host"]),
++    ("Return to Peer Mode (reboot)", ["cradle", "role", "peer"]),
+     ("Phone USB Tether (Android Online / ZeroTier)", ["cradle", "tether"]),
+     ("USB-Host MIDI / Audio (5V -> Handy Synth)", ["cradle", "midi-host"]),
+     ("RetroArch LAN Netplay: HOST Mode", ["cradle", "netplay", "host"]),
+diff --git a/overlay/configfs/gadget-ethernet.sh b/overlay/configfs/gadget-ethernet.sh
+index 33044d2..31ef63b 100755
+--- a/overlay/configfs/gadget-ethernet.sh
++++ b/overlay/configfs/gadget-ethernet.sh
+@@ -20,6 +20,18 @@ log() { echo "[$(date +%T)] $*" | tee -a "$LOG"; }
+ 
+ log "cradle ethernet: mode=$BOOT_MODE unit=$CRADLE_UNIT_ID ip=$CRADLE_UNIT_IP kernel=$(uname -r) dr=$(cradle_dr_mode)"
+ 
++# On ROCKNIX the peer/default gadget belongs to the platform's own usbgadget.
++[ -f "$SELF_DIR/platform.sh" ] && source "$SELF_DIR/platform.sh"
++if declare -F cradle_platform_ensure_peer_gadget >/dev/null; then
++  log "platform adapter: peer gadget is managed by the platform"
++  cradle_platform_ensure_peer_gadget || true
++  mkdir -p /run/cradle
++  echo "ethernet" | cradle_sudo tee /run/cradle/mode >/dev/null
++  ip -4 -brief addr show 2>/dev/null | grep -v '^lo ' | while read -r n _ a; do log "iface $n $a"; done
++  log "READY via platform usbgadget"
++  exit 0
++fi
++
+ # Ensure VBUS boost is OFF before entering peripheral gadget mode
+ cradle_vbus_off
+ 
+diff --git a/overlay/configfs/platform.sh b/overlay/configfs/platform.sh
+new file mode 100644
+index 0000000..e6d6536
+--- /dev/null
++++ b/overlay/configfs/platform.sh
+@@ -0,0 +1,76 @@
++#!/usr/bin/env bash
++# ROCKNIX platform adapter for Cradle's shared USB scripts.
++#
++# Installed next to the other Cradle configfs scripts on a ROCKNIX unit. On mainline
++# dwc2 there is no runtime role switch without a usb-role-switch provider (measured
++# 2026-12-05), so the HOST role means switching the extlinux default entry to a
++# host-mode DTB and rebooting. Peer mode is ROCKNIX's own usbgadget.
++
++CRADLE_FLASH="${CRADLE_FLASH:-/flash}"
++CRADLE_EXTLINUX="$CRADLE_FLASH/extlinux/extlinux.conf"
++CRADLE_HOST_DTB_NAME="${CRADLE_HOST_DTB_NAME:-rk3326-gameconsole-eeclone-host.dtb}"
++CRADLE_HOST_LABEL="ROCKNIX Host"
++CRADLE_PEER_LABEL="ROCKNIX"
++
++cradle_platform_host_entry_active() {
++  grep -q "^DEFAULT ${CRADLE_HOST_LABEL}\$" "$CRADLE_EXTLINUX" 2>/dev/null
++}
++
++# Ensure a second extlinux entry exists that boots the host-mode DTB.
++cradle_platform_ensure_host_entry() {
++  grep -q "^LABEL ${CRADLE_HOST_LABEL}\$" "$CRADLE_EXTLINUX" 2>/dev/null && return 0
++  [ -f "$CRADLE_FLASH/$CRADLE_HOST_DTB_NAME" ] || {
++    echo "ERROR: host DTB missing: $CRADLE_FLASH/$CRADLE_HOST_DTB_NAME" >&2
++    return 1
++  }
++  local append
++  append="$(awk '/^  APPEND /{sub(/^  APPEND /,""); print; exit}' "$CRADLE_EXTLINUX")"
++  {
++    echo ""
++    echo "LABEL ${CRADLE_HOST_LABEL}"
++    echo "  LINUX /KERNEL"
++    echo "  FDT /${CRADLE_HOST_DTB_NAME}"
++    echo "  FDTOVERLAYS /overlays/mipi-panel.dtbo"
++    echo "  APPEND ${append}"
++  } >> "$CRADLE_EXTLINUX"
++  echo "Added extlinux entry '${CRADLE_HOST_LABEL}'."
++}
++
++cradle_platform_set_default() {
++  local label="$1"
++  mount -o remount,rw "$CRADLE_FLASH" 2>/dev/null || true
++  cp -f "$CRADLE_EXTLINUX" "$CRADLE_EXTLINUX.bak" 2>/dev/null || true
++  if grep -q '^DEFAULT' "$CRADLE_EXTLINUX"; then
++    sed -i "s|^DEFAULT.*|DEFAULT ${label}|" "$CRADLE_EXTLINUX"
++  else
++    sed -i "1i DEFAULT ${label}" "$CRADLE_EXTLINUX"
++  fi
++  sync
++  grep -n '^DEFAULT' "$CRADLE_EXTLINUX"
++}
++
++# Host role: select the host DTB entry and reboot (no runtime role switch exists).
++cradle_platform_host_role() {
++  cradle_platform_ensure_host_entry || return 1
++  cradle_platform_set_default "$CRADLE_HOST_LABEL"
++  echo "Host role selected for the next boot; rebooting..."
++  systemctl reboot
++}
++
++# Peer role: select the normal entry and reboot.
++cradle_platform_peer_role() {
++  cradle_platform_set_default "$CRADLE_PEER_LABEL"
++  echo "Peer role selected for the next boot; rebooting..."
++  systemctl reboot
++}
++
++# Peer/default gadget is ROCKNIX's own usbgadget in cdc (network) mode.
++cradle_platform_ensure_peer_gadget() {
++  local conf=/storage/.cache/usbgadget/usbgadget.conf
++  command -v usbgadget >/dev/null 2>&1 || return 1
++  if [ -f "$conf" ] && ! grep -q '^USB_MODE=cdc' "$conf"; then
++    sed -i 's|^USB_MODE=.*|USB_MODE=cdc|' "$conf"
++  fi
++  usbgadget --start >/dev/null 2>&1 || true
++  return 0
++}
+diff --git a/overlay/configfs/role-switch.sh b/overlay/configfs/role-switch.sh
+index 2c07a38..cacb9c5 100755
+--- a/overlay/configfs/role-switch.sh
++++ b/overlay/configfs/role-switch.sh
+@@ -13,6 +13,8 @@ set -euo pipefail
+ SELF_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+ # shellcheck source=overlay/configfs/cradle-common.sh
+ source "$SELF_DIR/cradle-common.sh"
++# Optional per-platform adapter (ROCKNIX installs one; dArkOS has none).
++[ -f "$SELF_DIR/platform.sh" ] && source "$SELF_DIR/platform.sh"
+ 
+ MODE="${1:-}"
+ [ -n "$MODE" ] || { sed -n '2,10p' "$0"; exit 1; }
+@@ -123,6 +125,11 @@ case "$MODE" in
+       echo "SAFETY REFUSAL: Unplug laptop/charger from OTG port first (extcon reports USB=1)!" >&2
+       exit 2
+     fi
++    if declare -F cradle_platform_host_role >/dev/null; then
++      link_log "platform adapter: host role via boot entry"
++      cradle_platform_host_role && exit 0
++      link_abort "platform host role failed"
++    fi
+     cradle_sudo modprobe cdc_ether 2>/dev/null || true
+     cradle_sudo modprobe cdc_ncm 2>/dev/null || true
+     enter_host_role || link_abort "host role bring-up failed"

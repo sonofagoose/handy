@@ -1,0 +1,46 @@
+/*
+ * What a mainline system (ROCKNIX) needs from the device tree for the consoles' link and sound.
+ *
+ * Sound: the tree ROCKNIX picks for this clone ("Generic EE clone") ships with its sound card
+ * switched off. Switching the plain one on gives the card "rk817_ext" (measured 2026-12-05 with a
+ * patched tree; a tone was heard).
+ *
+ * USB: the controller keeps both roles (dr_mode stays "otg") and is told which to be by software.
+ * With "usb-role-switch" the dwc2 driver registers itself as a role switch that userspace may
+ * write: /sys/class/usb_role/<name>-role-switch/role takes "none", "host" or "device"
+ * (drivers/usb/dwc2/drd.c, drivers/usb/roles/class.c). It then overrides the session signals in
+ * software, so it does not wait for 5 V on the wire. The default mode asks for a device session
+ * at start, so the laptop link comes up by itself.
+ *
+ * "otg-rev" with the three "disable" properties makes the gadget's OTG descriptor carry no
+ * host-negotiation bit (drivers/usb/gadget/config.c, usb_otg_descriptor_init), so a host does not
+ * try to hand the host role over to a guest that could take it.
+ *
+ * NOT YET TRIED on a unit (2026-12-05). An earlier try with only the first two properties, in a
+ * whole tree and with no way to log in, showed no gadget and was dropped undiagnosed. See PLAN.md.
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/rk817-sound-simple";
+
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@1 {
+		target-path = "/usb@ff300000";
+
+		__overlay__ {
+			usb-role-switch;
+			role-switch-default-mode = "peripheral";
+			otg-rev = <0x0200>;
+			hnp-disable;
+			srp-disable;
+			adp-disable;
+		};
+	};
+};

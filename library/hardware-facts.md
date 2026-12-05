@@ -7,8 +7,9 @@ the software stack changes. Every entry names where it was measured and applies 
 - **M** - mainline (ROCKNIX, Linux 7.1.2, measured 2026-12-05)
 - **B** - both, or hardware that does not depend on the OS
 
-Decision (Morgan, 2026-12-05): ROCKNIX on mainline is the base for the handheld stack.
-Arch R is not evaluated further.
+Decision: see `PLAN.md`. Morgan, 2026-12-05: "ROCKNIX IT IS"; later that day he handed the call
+to Claude. Mainline by way of ROCKNIX stays the destination, and nothing is written to a unit
+until it passes the measures listed there. Arch R is not evaluated further.
 
 Sources:
 - `gameguy/docs/hardware-target.md` (measured 2026-11-12 .. 2026-11-20)
@@ -35,6 +36,8 @@ Sources:
 |---|---|---|---|
 | Panel | 3.5" IPS 640x480, RGB888, 4-lane MIPI DSI | hardware-target | B |
 | Modes | 58.46 Hz default, 60.02 Hz selectable at runtime | hardware-target | V |
+| Modes on the system of 2026-12-04 (5.10.252) | thirteen, all named `640x480`. The game's switch to 60 does not take: the CRTC stays at 30 MHz, 990 by 518 (58.50 Hz). Its log shows a frame every 18.26 ms and 113 of 900 frames running two steps | read on Black 2026-12-05 (`/sys/kernel/debug/dri/0/state`, the game's log) | V |
+| ROCKNIX's panel overlay holds the 60 Hz mode | `r36s_clone` lists 31.08 MHz, 1000 by 518 (60.00 Hz as asked); its default is 30 MHz, 990 by 518 | decompiled 2026-12-05 | M |
 | Vendor panel node | `simple-panel-dsi`; default mode clock 30000, h 640,150,50,150, v 480,20,6,12 | original.dtb | V |
 | Matching ROCKNIX overlay | `mipi-panel.dtbo.r36s_clone` has exactly those timings | cache/panel (2026-12-05) | M |
 | Panel works on mainline with | ROCKNIX **b** image + `overlays/mipi-panel.dtbo` = `r36s_clone`, DTB auto-selected as `Generic EE clone` | 2026-12-05 | M |
@@ -116,6 +119,23 @@ Sources:
 | Mainline host mode | with `dr_mode=host` DTB Black enumerated Purple (`R36S Cradle unit 164`) and pinged it: 10/10, 0% loss, RTT min/avg/max 0.825/0.985/1.317 ms. No HNP loop | 2026-12-05 | M |
 | Mainline role switch | none exposed (empty `/sys/class/usb_role`, no `otg_mode`); host needs a host-mode DTB or a `usb-role-switch` property | 2026-12-05 | M |
 
+Read on Black's vendor 5.10.252 system on 2026-12-05, later the same day:
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| The gadget says it is an OTG device | `/sys/class/udc/ff300000.usb/is_otg` = 1 with `dr_mode = "otg"` | sysfs | V |
+| The tree cannot be changed while running | `CONFIG_OF_OVERLAY` is not set | `/proc/config.gz` | V |
+| The driver holds the role-switch code | `dwc2.ko` contains "usb-role-switch" and "failed to register role switch"; `CONFIG_USB_ROLE_SWITCH=y`; `/sys/class/usb_role/` is empty because the tree does not ask for it | module strings, config | V |
+| No MIDI or audio gadget | `CONFIG_USB_CONFIGFS_F_MIDI`, `F_UAC1`, `F_UAC2` are not set | `/proc/config.gz` | V |
+| Module versions are not checked | `CONFIG_MODVERSIONS` is not set; `CONFIG_USB_DWC2=m` | `/proc/config.gz` | V |
+
+From the kernel's source (read 2026-12-05, not run): with `usb-role-switch` on its node, dwc2
+registers itself as a role switch that userspace may write (`none`, `host`, `device`) and sets the
+session signals in software; this is in v5.10 and in current mainline. Handling of
+`role-switch-default-mode` is in mainline and not in v5.10. The gadget's OTG descriptor drops its
+host-negotiation bit only when `otg-rev` is set and `hnp-disable` is given, which v5.10 does not
+read.
+
 ## Application runs on mainline (2026-12-05)
 
 | App | Result |
@@ -145,8 +165,9 @@ Safety rules (both stacks):
 
 ## Not yet measured
 
-- Mainline: audio with the patched DTB (test pending), GPU performance, thermal under load,
-  the two-console link, Gameguy and Handy runs.
+- Mainline: a role changed by a write with no reboot; a guest that can also host; the panel
+  started in its 60 Hz mode; the game outside the compositor; the purple on mainline at all.
+  `PLAN.md` lists these as experiments.
 - Vendor (from hardware-target's caveats): overclocking, ASTC with real content, battery
   capacity, button-to-sound and button-to-picture latency, the purple's left stick.
 - Panel identification by eye: our panel's ROCKNIX name is only known to be `r36s_clone` by

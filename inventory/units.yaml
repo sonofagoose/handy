@@ -37,7 +37,7 @@ units:
     name: "purple-164"
     color: "purple"
     owner: "JJ"
-    channel: "stable"
+    channel: "dev until the consoles are settled (Morgan, 2026-12-05); was stable"
     unit_hash: "9b4d0e"
     ip: "10.36.164.1"
     host_ip: "10.36.164.2"
