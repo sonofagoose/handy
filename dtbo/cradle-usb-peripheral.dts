@@ -2,14 +2,21 @@
 /plugin/;
 
 /*
- * r36s-cradle: Force peripheral-only USB gadget mode on RK3326 (usb@ff300000).
- * Safe fallback / player-only profile when dual-role host mode is not desired.
+ * r36s-cradle: Force peripheral-only USB gadget mode on RK3326 (usb@ff300000 + otg-port).
+ * Always pair with `fdtput -d <dtb> /vbus_host regulator-always-on`.
  */
 / {
 	fragment@0 {
 		target-path = "/usb@ff300000";
 		__overlay__ {
 			dr_mode = "peripheral";
+			status = "okay";
+		};
+	};
+
+	fragment@1 {
+		target-path = "/syscon@ff2c0000/usb2-phy@100/otg-port";
+		__overlay__ {
 			status = "okay";
 		};
 	};

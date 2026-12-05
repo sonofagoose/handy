@@ -105,6 +105,7 @@ cp -f "$ROOT/dtbo/build/cradle-usb-otg.dtbo" "$C/dtbo/"
 cp -f "$ROOT/dtbo/build/cradle-usb-peripheral.dtbo" "$C/dtbo/"
 fdtoverlay -i "$SRC_DTB" -o "$WORK/dst_boot/$DTB_FILENAME" \
   "$C/dtbo/rk3326-emmc.dtbo" "$C/dtbo/cradle-usb-${USB_MODE}.dtbo"
+fdtput -d "$WORK/dst_boot/$DTB_FILENAME" /vbus_host regulator-always-on 2>/dev/null || true
 
 echo "==> Populating ROOTFS_EMMC (btrfs single+zlib; skipping /roms.tar, doc, man)..."
 rsync -aAHx --numeric-ids --info=progress2 "$WORK/src_root/" "$WORK/dst_root/" \

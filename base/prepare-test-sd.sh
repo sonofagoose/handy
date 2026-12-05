@@ -94,6 +94,7 @@ else
   echo "==> Applying $(basename "$DTBO") via fdtoverlay..."
   fdtoverlay -i "$SRC_DTB" -o "$MNT_BOOT/$DTB_FILENAME" "$DTBO"
 fi
+fdtput -d "$MNT_BOOT/$DTB_FILENAME" /vbus_host regulator-always-on 2>/dev/null || true
 
 echo "==> Pre-installing r36s-cradle Overlay v3 offline into rootfs ($P2)..."
 mkdir -p "$MNT_ROOT/opt/cradle"/{apps,bin,configfs,es,hooks,lib,netplay,portmaster,ui} "$MNT_ROOT/etc/cradle"

@@ -22,6 +22,9 @@ cp -f "$DTB" "$B/$BACKUP"
 
 TMP="$B/.cradle-dtb.tmp"
 fdtoverlay -i "$B/$BACKUP" -o "$TMP" "$DTBO"
+if command -v fdtput >/dev/null 2>&1; then
+  fdtput -d "$TMP" /vbus_host regulator-always-on 2>/dev/null || true
+fi
 mv -f "$TMP" "$DTB"
 
 mkdir -p /etc/cradle

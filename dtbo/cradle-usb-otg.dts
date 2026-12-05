@@ -2,15 +2,23 @@
 /plugin/;
 
 /*
- * r36s-cradle: Enable dual-role USB OTG on RK3326 (usb@ff300000 / Synopsys DWC2).
- * Uses target-path (not phandle) so it applies cleanly to both 4.4.189 and 5.10.252 DTBs
- * even when base DTBs lack __symbols__.
+ * r36s-cradle: Enable dual-role USB OTG on RK3326 (usb@ff300000 + usb2-phy otg-port).
+ * Enabling otg-port turns on extcon0 USB=1 VBUS sensing and otg_mode host/peripheral switching.
+ * Always pair with `fdtput -d <dtb> /vbus_host regulator-always-on` so gpio-100 does not drive
+ * 5V VBUS back into a connected host computer.
  */
 / {
 	fragment@0 {
 		target-path = "/usb@ff300000";
 		__overlay__ {
 			dr_mode = "otg";
+			status = "okay";
+		};
+	};
+
+	fragment@1 {
+		target-path = "/syscon@ff2c0000/usb2-phy@100/otg-port";
+		__overlay__ {
 			status = "okay";
 		};
 	};
