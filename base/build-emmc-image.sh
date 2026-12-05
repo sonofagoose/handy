@@ -107,7 +107,7 @@ fdtoverlay -i "$SRC_DTB" -o "$WORK/dst_boot/$DTB_FILENAME" \
   "$C/dtbo/rk3326-emmc.dtbo" "$C/dtbo/cradle-usb-${USB_MODE}.dtbo"
 
 echo "==> Populating ROOTFS_EMMC (btrfs single+zlib; skipping /roms.tar, doc, man)..."
-rsync -aAXHx --numeric-ids --info=progress2 "$WORK/src_root/" "$WORK/dst_root/" \
+rsync -aAHx --numeric-ids --info=progress2 "$WORK/src_root/" "$WORK/dst_root/" \
   --exclude='/roms.tar' --exclude='/tmp/*' --exclude='/var/log/journal/*' \
   --exclude='/var/cache/apt/archives/*.deb' \
   --exclude='/usr/share/doc/*' --exclude='/usr/share/man/*'
