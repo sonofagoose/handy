@@ -73,7 +73,8 @@ Sources:
 | Full-load synth cost | 926 us median per 128-frame buffer, 1500 us slowest | hardware-target | V |
 | Mainline b image | both sound nodes `disabled` in the EE-clone DTB -> no sound cards; `snd-soc-rk817.ko` ships | 2026-12-05 | M |
 | Mainline r36s DTB | `rk817-sound` node is `okay` | rnix-r36s.dtb | M |
-| Mainline test | patched EE-clone DTB with `rk817-sound-simple` enabled, result pending | 2026-12-05 | M |
+| Mainline fix | patched EE-clone DTB with `rk817-sound-simple` enabled gives card 0 `rk817ext`; a 440 Hz tone was heard by Morgan | 2026-12-05 | M |
+| Handy on mainline | opens `default` at 48 kHz, 256 frames (5.33 ms), finds `r36s_Gamepad`, exits cleanly | 2026-12-05 | M |
 
 ## Controls
 
@@ -95,6 +96,7 @@ Sources:
 | Storage IRQ storm | `dw-mci` ff390000 irq 22 raises 1,100-5,000 irqs per 256 KB (about 70,000/s) on core 0; stalls frames up to 243 ms and drops audio up to 84 ms | hardware-target | V |
 | Cure | pin `dw-mci` irqs to core 3, game on cores 0-2 (`cradle/lib/native-launch.sh`) | hardware-target | V |
 | TF2 slot | only detected at boot (controller rebind needed otherwise) | hardware-target | B |
+| Mainline `/storage/roms` | is a mount of the TF2 card (`mmcblk2p1`), not a directory on the system card; Ports files put there land on TF2 | 2026-12-05 | M |
 | Mainline storage IRQ behavior | not yet measured | - | M |
 
 ## USB, OTG and the two-console link
@@ -108,7 +110,16 @@ Sources:
 | HNP limit | an OTG guest advertises HNP and 5.10's dwc2 host (always `otg_port=1`) ping-pongs roles; guest duty needs `dr_mode=peripheral` | 2026-12-05 | V |
 | Mainline OTG | `dr_mode=otg` on 7.1.2; no `/sys/class/usb_role` node; `OTG_SWITCH` regulator present, disabled; extcon `USB=0 CDP=1` when cabled to laptop | 2026-12-05 | M |
 | Mainline gadget network | works: `169.254.170.2` on device, `169.254.170.1` on laptop, mDNS hostname `linux`, SSH root (default password `rocknix`) | 2026-12-05 | M |
-| Mainline link test | not yet run | - | M |
+| Mainline host mode | with `dr_mode=host` DTB Black enumerated Purple (`R36S Cradle unit 164`) and pinged it: 10/10, 0% loss, RTT min/avg/max 0.825/0.985/1.317 ms. No HNP loop | 2026-12-05 | M |
+| Mainline role switch | none exposed (empty `/sys/class/usb_role`, no `otg_mode`); host needs a host-mode DTB or a `usb-role-switch` property | 2026-12-05 | M |
+
+## Application runs on mainline (2026-12-05)
+
+| App | Result |
+|---|---|
+| Gameguy | Runs inside the Sway session env (`XDG_RUNTIME_DIR=/var/run/0-runtime-dir`, `WAYLAND_DISPLAY=wayland-1`). Frame work mostly under 16 ms (141 of 224 under 16, 19 over), but average "waiting for the screen" 51.15 ms - to investigate (compositor/vsync, not game work). |
+| Handy | Runs: ALSA `default` 48 kHz 256 frames, gamepad found, clean exit. |
+| Gameguy over bare SSH | Fails: no usable SDL video driver outside the session (offscreen lacks EGL device enumeration, no kmsdrm). |
 
 Safety rules (both stacks):
 - Never assert 5 V on the OTG port while a computer or charger is feeding it (`USB=1`).
