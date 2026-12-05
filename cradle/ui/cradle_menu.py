@@ -73,9 +73,9 @@ def open_inputs():
 
 def wait_action(fds):
     while True:
-        r, _, _ = select.select(fds, [], [], 2.0)
+        r, _, _ = select.select(fds, [], [], 5.0)
         if not r:
-            return "refresh"
+            return "poll"
         for fd in r:
             try:
                 data = os.read(fd, EVENT_SIZE * 16)
@@ -102,22 +102,52 @@ def wait_action(fds):
                         return "down"
 
 
-def render(idx, status_text, last_out):
-    sys.stdout.write("\033[2J\033[H")
-    sys.stdout.write("\033[1;36m================  R36S CRADLE  ================\033[0m\n")
-    for line in status_text.splitlines()[:7]:
-        sys.stdout.write(f"  {line[:74]}\n")
-    sys.stdout.write("\033[1;36m-----------------------------------------------\033[0m\n")
+def compact_status(status_text):
+    keep = []
+    for raw in status_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("==="):
+            continue
+        if line.startswith(("Unit", "Kernel", "DTB mode", "VBUS", "Battery")):
+            keep.append(line[:76])
+        if len(keep) >= 5:
+            break
+    while len(keep) < 5:
+        keep.append("")
+    return keep
+
+
+def render(idx, status_text, last_out, running_msg=""):
+    # Strictly <= 29 rows on 80x30 fbcon, single atomic write with \033[H + \033[K (no \033[2J clear flash).
+    lines = []
+    lines.append("\033[1;36m================  R36S CRADLE  ================\033[0m")
+    for s in compact_status(status_text):
+        lines.append(f"  {s}")
+    lines.append("\033[1;36m-----------------------------------------------\033[0m")
     for i, (label, _) in enumerate(MENU):
         if i == idx:
-            sys.stdout.write(f"\033[1;30;46m > {label:<44}\033[0m\n")
+            lines.append(f"\033[1;30;46m > {label:<46}\033[0m")
         else:
-            sys.stdout.write(f"   {label}\n")
-    sys.stdout.write("\033[1;36m-----------------------------------------------\033[0m\n")
-    sys.stdout.write("  D-PAD Move   A Confirm   B Exit   Y Refresh\n")
-    if last_out:
-        sys.stdout.write("\033[33m" + "\n".join(last_out.splitlines()[-4:]) + "\033[0m\n")
-    sys.stdout.flush()
+            lines.append(f"   {label:<46}")
+    lines.append("\033[1;36m-----------------------------------------------\033[0m")
+    lines.append("  D-PAD Move   A Confirm   B Exit   Y Refresh")
+    if running_msg:
+        lines.append(f"\033[1;33m  {running_msg[:76]}\033[0m")
+        lines.append("")
+    elif last_out:
+        out_lines = [l.strip()[:76] for l in last_out.splitlines() if l.strip()][-2:]
+        for l in out_lines:
+            lines.append(f"\033[33m  {l}\033[0m")
+        while len(out_lines) < 2:
+            lines.append("")
+            out_lines.append("")
+    else:
+        lines.append("")
+        lines.append("")
+
+    # Exactly 27 rows (well inside 30-row 640x480 fbcon), no trailing newline to prevent scroll.
+    buf = "\033[H" + "\n".join(f"{l}\033[K" for l in lines[:29]) + "\033[J"
+    os.write(sys.stdout.fileno(), buf.encode("utf-8", "replace"))
 
 
 def main():
@@ -125,35 +155,47 @@ def main():
     idx = 0
     last_out = ""
     _, status_text = run_cmd(["cradle", "status"])
+    # Hide cursor + one initial clear only.
+    os.write(sys.stdout.fileno(), b"\033[?25l\033[2J\033[H")
+    dirty = True
     try:
         while True:
-            render(idx, status_text, last_out)
+            if dirty:
+                render(idx, status_text, last_out)
+                dirty = False
             act = wait_action(fds)
             if act == "up":
                 idx = (idx - 1) % len(MENU)
+                dirty = True
             elif act == "down":
                 idx = (idx + 1) % len(MENU)
+                dirty = True
             elif act == "back":
                 break
             elif act == "refresh":
                 _, status_text = run_cmd(["cradle", "status"])
+                dirty = True
+            elif act == "poll":
+                _, new_status = run_cmd(["cradle", "status"])
+                if new_status != status_text:
+                    status_text = new_status
+                    dirty = True
             elif act == "confirm":
                 label, cmd = MENU[idx]
                 if cmd is None:
                     break
-                sys.stdout.write(f"\n\033[1;33mRunning: {label} ...\033[0m\n")
-                sys.stdout.flush()
+                render(idx, status_text, last_out, running_msg=f"Running: {label} ...")
                 rc, out = run_cmd(cmd)
                 last_out = f"[exit {rc}] {out}"
                 _, status_text = run_cmd(["cradle", "status"])
+                dirty = True
     finally:
         for fd in fds:
             try:
                 os.close(fd)
             except OSError:
                 pass
-        sys.stdout.write("\033[2J\033[H")
-        sys.stdout.flush()
+        os.write(sys.stdout.fileno(), b"\033[2J\033[H\033[?25h")
 
 
 if __name__ == "__main__":
