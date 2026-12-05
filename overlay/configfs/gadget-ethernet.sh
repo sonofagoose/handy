@@ -3,17 +3,22 @@
 # Works identically on Linux 4.4.189 and Linux 5.10.252; assigns deterministic 10.36.<N>.1/24.
 set -euo pipefail
 
+BOOT_MODE="${1:-interactive}"
 SELF_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 # shellcheck source=overlay/configfs/cradle-common.sh
 source "$SELF_DIR/cradle-common.sh"
 
 cradle_detect_unit
-LOG=/tmp/cradle-usbnet.log
-: > "$LOG" 2>/dev/null || LOG=/dev/null
+LOG=/var/log/cradle-usbnet.log
+: > "$LOG" 2>/dev/null || LOG=/tmp/cradle-usbnet.log
+save_boot_log() {
+  [ -w /boot ] && cp -f "$LOG" /boot/cradle-usbnet.log 2>/dev/null || true
+}
+trap save_boot_log EXIT
 
 log() { echo "[$(date +%T)] $*" | tee -a "$LOG"; }
 
-log "cradle ethernet: unit=$CRADLE_UNIT_ID ip=$CRADLE_UNIT_IP kernel=$(uname -r) dr=$(cradle_dr_mode)"
+log "cradle ethernet: mode=$BOOT_MODE unit=$CRADLE_UNIT_ID ip=$CRADLE_UNIT_IP kernel=$(uname -r) dr=$(cradle_dr_mode)"
 
 # Ensure VBUS boost is OFF before entering peripheral gadget mode
 cradle_vbus_off
@@ -24,24 +29,39 @@ cradle_sudo modprobe usb_f_ecm 2>>"$LOG" || true
 
 mountpoint -q /sys/kernel/config || cradle_sudo mount -t configfs none /sys/kernel/config
 
-# If dual-role, switch controller back to peripheral cleanly
-if ROLE="$(cradle_role_path 2>/dev/null)"; then
+# Wait up to 10s for usb2-phy/usb_role and /sys/class/udc to appear after modular dwc2 probe (5.10)
+ROLE=""
+for _ in $(seq 1 20); do
+  ROLE="$(cradle_role_path 2>/dev/null || true)"
+  [ -n "$ROLE" ] && break
+  sleep 0.5
+done
+
+if [ -n "$ROLE" ]; then
   CUR="$(cat "$ROLE" 2>/dev/null || true)"
   if [ "$CUR" != "peripheral" ] && [ "$CUR" != "device" ]; then
-    # 5.10 usb_role uses "device"; 4.4 otg_mode uses "peripheral"
     if [[ "$ROLE" == */usb_role/* ]]; then
-      cradle_write "$ROLE" "device"
+      cradle_write "$ROLE" "device" || true
     else
-      cradle_write "$ROLE" "peripheral"
+      cradle_write "$ROLE" "peripheral" || true
     fi
     sleep 1
   fi
   log "role($ROLE)=$(cat "$ROLE" 2>/dev/null || true)"
+else
+  log "role: none found (ok if peripheral-only DTB)"
 fi
 
-UDC="$(ls /sys/class/udc 2>/dev/null | head -n1 || true)"
+UDC=""
+for _ in $(seq 1 20); do
+  UDC="$(ls /sys/class/udc 2>/dev/null | head -n1 || true)"
+  [ -n "$UDC" ] && break
+  sleep 0.5
+done
+
 if [ -z "$UDC" ]; then
-  log "ERROR: No UDC found under /sys/class/udc (dr_mode=$(cradle_dr_mode))."
+  log "ERROR: No UDC found under /sys/class/udc after 10s (dr_mode=$(cradle_dr_mode))."
+  dmesg | grep -iE 'dwc2|udc|otg|usb2phy|ff300000' | tail -n 30 >> "$LOG" 2>&1 || true
   exit 1
 fi
 
@@ -70,25 +90,39 @@ cradle_sudo ip -4 addr flush dev "$IF" || true
 cradle_sudo ip addr add "${CRADLE_UNIT_IP}/24" dev "$IF"
 cradle_sudo ip link set "$IF" up
 
-# Managed systemd DHCP unit (never inside ES cgroup, logs to journal, no /tmp nobody permission bug)
-cat <<EOF | cradle_sudo tee /etc/systemd/system/cradle-dhcp.service >/dev/null
+# Write static DHCP env file & start cradle-dhcp without blocking boot transaction
+cradle_sudo mkdir -p /run/cradle
+cat <<EOF | cradle_sudo tee /run/cradle/dhcp.env >/dev/null
+CRADLE_IF=${IF}
+CRADLE_HOST_IP=${CRADLE_HOST_IP}
+EOF
+
+if [ ! -f /etc/systemd/system/cradle-dhcp.service ]; then
+  cat <<'EOF' | cradle_sudo tee /etc/systemd/system/cradle-dhcp.service >/dev/null
 [Unit]
 Description=Cradle USB Ethernet DHCP (dnsmasq)
-After=network-pre.target
+After=cradle-usbnet.service
 
 [Service]
-ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --interface=${IF} --bind-interfaces --port=0 --dhcp-range=${CRADLE_HOST_IP},${CRADLE_HOST_IP},255.255.255.0,12h --dhcp-option=3 --dhcp-option=6 --dhcp-authoritative --log-facility=-
+EnvironmentFile=/run/cradle/dhcp.env
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --interface=${CRADLE_IF} --bind-interfaces --port=0 --dhcp-range=${CRADLE_HOST_IP},${CRADLE_HOST_IP},255.255.255.0,12h --dhcp-option=3 --dhcp-option=6 --dhcp-authoritative --log-facility=-
 Restart=always
 RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
 EOF
+  [ "$BOOT_MODE" != "boot" ] && cradle_sudo systemctl daemon-reload || true
+fi
 
-cradle_sudo systemctl daemon-reload
-cradle_sudo systemctl restart cradle-dhcp.service
-cradle_sudo systemctl start ssh 2>/dev/null || cradle_sudo systemctl start sshd 2>/dev/null || true
+if [ "$BOOT_MODE" = "boot" ]; then
+  cradle_sudo systemctl restart --no-block cradle-dhcp.service 2>>"$LOG" || true
+  cradle_sudo systemctl start --no-block ssh 2>>"$LOG" || cradle_sudo systemctl start --no-block sshd 2>>"$LOG" || true
+else
+  cradle_sudo systemctl restart cradle-dhcp.service 2>>"$LOG" || true
+  cradle_sudo systemctl start ssh 2>>"$LOG" || cradle_sudo systemctl start sshd 2>>"$LOG" || true
+fi
 
-mkdir -p /run/cradle
 echo "ethernet" | cradle_sudo tee /run/cradle/mode >/dev/null
+ip -4 addr show "$IF" >> "$LOG" 2>&1 || true
 log "READY: usb=$IF ip=$CRADLE_UNIT_IP udc=$UDC"

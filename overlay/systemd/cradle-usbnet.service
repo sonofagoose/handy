@@ -1,11 +1,12 @@
 [Unit]
 Description=Cradle USB Ethernet Gadget (CDC-ECM + DHCP + SSH)
-After=local-fs.target
+After=systemd-modules-load.service systemd-udev-settle.service network-pre.target local-fs.target
+Wants=network-pre.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/opt/cradle/configfs/gadget-ethernet.sh
+ExecStart=/opt/cradle/configfs/gadget-ethernet.sh boot
 
 [Install]
 WantedBy=multi-user.target

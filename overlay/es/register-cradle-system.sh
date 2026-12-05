@@ -34,14 +34,13 @@ for cfg in /etc/emulationstation/es_systems.cfg \
   fi
   cp -n "$cfg" "${cfg}.cradle-bak" 2>/dev/null || true
   python3 - "$cfg" "$BLOCK" <<'PY'
-import sys
+import re, sys
 path, block = sys.argv[1], sys.argv[2]
 text = open(path, "r", encoding="utf-8").read()
-marker = "<systemList>"
-idx = text.find(marker)
-if idx == -1:
-    sys.exit(f"ERROR: {marker} not found in {path}")
-pos = idx + len(marker)
+m = re.search(r"<systemList\b[^>]*>", text)
+if not m:
+    sys.exit(f"ERROR: <systemList...> not found in {path}")
+pos = m.end()
 out = text[:pos] + "\n" + block + text[pos:]
 open(path, "w", encoding="utf-8").write(out)
 print(f"registered top-level Cradle system in {path}")

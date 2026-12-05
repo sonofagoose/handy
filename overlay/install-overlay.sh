@@ -69,11 +69,12 @@ fi
 
 # 4. Install systemd services (disable legacy gameguy-usbnet if present to avoid UDC race)
 install -m 644 "$ROOT/overlay/systemd/cradle-usbnet.service" /etc/systemd/system/cradle-usbnet.service
+install -m 644 "$ROOT/overlay/systemd/cradle-dhcp.service" /etc/systemd/system/cradle-dhcp.service
 install -m 644 "$ROOT/overlay/systemd/cradle-dtb-guard.service" /etc/systemd/system/cradle-dtb-guard.service
 systemctl disable gameguy-usbnet.service 2>/dev/null || true
 systemctl disable gameguy-dhcp.service 2>/dev/null || true
 systemctl daemon-reload
-systemctl enable cradle-usbnet.service cradle-dtb-guard.service
+systemctl enable cradle-usbnet.service cradle-dhcp.service cradle-dtb-guard.service
 
 # 5. Register top-level "Cradle" EmulationStation carousel system (zero PortMaster dep)
 /opt/cradle/es/register-cradle-system.sh

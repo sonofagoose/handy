@@ -115,11 +115,13 @@ ln -sf /opt/cradle/bin/cradle "$MNT_ROOT/usr/local/bin/cradle"
 install -m 755 "$ROOT/dtbo/cradle-dtb-guard" "$MNT_ROOT/usr/local/sbin/cradle-dtb-guard"
 echo "$USB_MODE" > "$MNT_ROOT/etc/cradle/usb-dr-mode"
 
-# Enable cradle-usbnet + cradle-dtb-guard on Boot #1 via systemd wants symlinks
+# Enable cradle-usbnet + cradle-dhcp + cradle-dtb-guard on Boot #1 via systemd wants symlinks
 install -m 644 "$ROOT/overlay/systemd/cradle-usbnet.service" "$MNT_ROOT/etc/systemd/system/cradle-usbnet.service"
+install -m 644 "$ROOT/overlay/systemd/cradle-dhcp.service" "$MNT_ROOT/etc/systemd/system/cradle-dhcp.service"
 install -m 644 "$ROOT/overlay/systemd/cradle-dtb-guard.service" "$MNT_ROOT/etc/systemd/system/cradle-dtb-guard.service"
 mkdir -p "$MNT_ROOT/etc/systemd/system/multi-user.target.wants"
 ln -sf /etc/systemd/system/cradle-usbnet.service "$MNT_ROOT/etc/systemd/system/multi-user.target.wants/cradle-usbnet.service"
+ln -sf /etc/systemd/system/cradle-dhcp.service "$MNT_ROOT/etc/systemd/system/multi-user.target.wants/cradle-dhcp.service"
 ln -sf /etc/systemd/system/cradle-dtb-guard.service "$MNT_ROOT/etc/systemd/system/multi-user.target.wants/cradle-dtb-guard.service"
 
 # Pre-install SSH public key & StrictModes no so Boot #1 accepts SSH over 10.36.<N>.1 immediately
@@ -158,13 +160,14 @@ for cfg in "$MNT_ROOT"/etc/emulationstation/es_systems.cfg \
   grep -q '<name>cradle</name>' "$cfg" && continue
   cp -n "$cfg" "${cfg}.cradle-bak" 2>/dev/null || true
   python3 - "$cfg" "$BLOCK" <<'PY'
-import sys
+import re, sys
 path, block = sys.argv[1], sys.argv[2]
 text = open(path, "r", encoding="utf-8").read()
-idx = text.find("<systemList>")
-if idx != -1:
-    pos = idx + len("<systemList>")
+m = re.search(r"<systemList\b[^>]*>", text)
+if m:
+    pos = m.end()
     open(path, "w", encoding="utf-8").write(text[:pos] + "\n" + block + text[pos:])
+    print(f"registered top-level Cradle in {path}")
 PY
 done
 
