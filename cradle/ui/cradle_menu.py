@@ -33,11 +33,10 @@ KEY_ESC = 1
 ABS_HAT0Y = 17
 
 MENU = [
-    ("USB Ethernet (Dev / Guest Link)", ["cradle", "eth"]),
+    ("USB Ethernet (Peer / Default)", ["cradle", "eth"]),
     ("5.10 Composite Dock (ETH + TF2 Drive + Serial)", ["cradle", "dock"]),
     ("Leave Composite Dock (Remount TF2 -> ETH)", ["cradle", "dock-stop"]),
-    ("Console Link: HOST (1-Cable 5V -> Peer R36S)", ["cradle", "link-host"]),
-    ("Console Link: GUEST (Peripheral -> Peer Host)", ["cradle", "link-guest"]),
+    ("Console Link: Host (1-Cable 5V -> Peer)", ["cradle", "link-host"]),
     ("Phone USB Tether (Android Online / ZeroTier)", ["cradle", "tether"]),
     ("USB-Host MIDI / Audio (5V -> Handy Synth)", ["cradle", "midi-host"]),
     ("RetroArch LAN Netplay: HOST Mode", ["cradle", "netplay", "host"]),

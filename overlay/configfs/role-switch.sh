@@ -63,6 +63,28 @@ enter_host_role() {
   cradle_sudo dmesg 2>/dev/null | grep -iE 'dwc2|usb2phy|otg' | tail -10 >> "$LOG" 2>&1 || true
 }
 
+start_disconnect_watch() {
+  local iface="$1" runner=""
+  echo "$iface" > /run/cradle/link-iface 2>/dev/null || true
+  link_log "watching $iface for peer disconnect"
+  if command -v systemd-run >/dev/null 2>&1; then
+    cradle_sudo systemctl stop cradle-link-watch.service 2>/dev/null || true
+    if cradle_sudo systemd-run --unit=cradle-link-watch --collect --quiet --no-block \
+         "$SELF_DIR/link-watch.sh" "$iface" >/dev/null 2>&1; then
+      link_log "link-watch service started"
+      return 0
+    fi
+  fi
+  # Fallback for systems without systemd: detached netlink watcher.
+  link_log "systemd-run unavailable; using detached watcher"
+  command -v setsid >/dev/null 2>&1 && runner="setsid"
+  $runner nohup bash -c '
+    [ -e "/sys/class/net/$1" ] && ip monitor link | grep -m1 -E "Deleted [0-9]+: $1:"
+    [ "$(cat /run/cradle/mode 2>/dev/null)" = link-host ] || exit 0
+    exec "$2" ethernet
+  ' _ "$iface" "$SELF_DIR/role-switch.sh" >/dev/null 2>&1 &
+}
+
 link_abort() {
   link_log "ABORT: $*"
   cradle_vbus_off || true
@@ -149,6 +171,7 @@ case "$MODE" in
     else
       link_log "WARNING: peer interface found but no ping reply"
     fi
+    start_disconnect_watch "$LIF"
     ;;
   tether)
     require_otg

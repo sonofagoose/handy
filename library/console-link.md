@@ -33,11 +33,24 @@ duty needs a peripheral boot. The current fleet uses Black `134` as the OTG host
 6. Wait for a peer interface whose MAC is `02:36:00:00:<unit>:02`, excluding our own MACs.
 7. Configure `10.36.<peer>.2/24`, bring the interface up, ping `10.36.<peer>.1`.
 
+## Implicit disconnect (measured 2026-12-05)
+
+After a successful link the host starts `cradle-link-watch` as a transient systemd service
+(`systemd-run`). It waits for the peer interface's DELLINK event (`ip monitor link`, with a
+5 s existence backstop) and, when the cable is pulled, returns the unit to USB Ethernet and
+releases 5V.
+
+Measured: pull at 17:57:46 -> `link-watch: peer usb0 gone; returning to USB Ethernet`;
+afterwards mode `ethernet`, role `peripheral`, `vbus_host` disabled with 0 users.
+
+The menu needs only two entries: "USB Ethernet (Peer / Default)" and "Console Link: Host".
+"Join" is not an action - the unit already boots in the peer state.
+
 ## Safety
 
 - Never assert 5V while `extcon USB=1` (a computer or charger is on the port).
-- The host role keeps 5V on while linked. Return to USB Ethernet (or power-cycle) before
-  connecting the host unit to a computer.
+- The host role keeps 5V on while linked. The disconnect watcher releases it when the peer
+  goes away; power-cycle if in doubt before connecting the host unit to a computer.
 - The 5V also powers whatever is plugged in (a phone charges, a USB drive runs).
 
 ## Proposal (not built): automatic role election
