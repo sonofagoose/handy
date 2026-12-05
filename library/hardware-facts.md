@@ -1,0 +1,138 @@
+# Hardware facts index (measured)
+
+One index of everything measured about the R36S units, so no fact is re-derived or lost when
+the software stack changes. Every entry names where it was measured and applies to one of:
+
+- **V** - the vendor stack (dArkOS4Clone, Linux 4.4.189 / 5.10.252)
+- **M** - mainline (ROCKNIX, Linux 7.1.2, measured 2026-12-05)
+- **B** - both, or hardware that does not depend on the OS
+
+Sources:
+- `gameguy/docs/hardware-target.md` (measured 2026-11-12 .. 2026-11-20)
+- `gameguy/probe/results/` (raw logs per unit and image)
+- `r36s-cradle/inventory/units.yaml` and `inventory/changelog.md`
+- `r36s-cradle/library/console-link.md`
+- the 2026-12-05 ROCKNIX b-image run on Black 134 (recorded here first)
+
+## Identity and the fleet
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| Board | R36S-V12 2023-08-18 clone, two units, identical | hardware-target | B |
+| Kernel hardware name | `R36S Clone Type1 (DT)` | dmesg | V |
+| Stock DTB model | `R36S Clone Type1` | original.dtb from base image | V |
+| eMMC | 7,818,182,656 B, 15,269,888 sectors, Samsung 8 GB eMCP | hardware-target, build-emmc-image.sh | B |
+| Unit number | sum of eMMC CID bytes % 200 + 20: Black 134, Purple 164 | cradle-common.sh | B |
+| Addresses | unit `10.36.N.1`, host `10.36.N.2`; MAC `02:36:00:00:<hex>:01` device, `:02` host | cradle-common.sh | B |
+| TF2 card | 32 GB SDHC exFAT, label GAMEGUY, SDR104, `ff380000.dwmmc` irq 21 | hardware-target | B |
+
+## Display
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| Panel | 3.5" IPS 640x480, RGB888, 4-lane MIPI DSI | hardware-target | B |
+| Modes | 58.46 Hz default, 60.02 Hz selectable at runtime | hardware-target | V |
+| Vendor panel node | `simple-panel-dsi`; default mode clock 30000, h 640,150,50,150, v 480,20,6,12 | original.dtb | V |
+| Matching ROCKNIX overlay | `mipi-panel.dtbo.r36s_clone` has exactly those timings | cache/panel (2026-12-05) | M |
+| Panel works on mainline with | ROCKNIX **b** image + `overlays/mipi-panel.dtbo` = `r36s_clone`, DTB auto-selected as `Generic EE clone` | 2026-12-05 | M |
+| Panel fails with | a image + clone overlay (black); a or b image + overlay generated from our stock DTB (fade to black) | 2026-12-05 | M |
+| Backlight | `/sys/class/backlight/backlight/brightness` 0-255, PWM 40 kHz; >half of idle draw | hardware-target | B |
+| Brightness vs menu idle current | 255: 388 mA, 200: 350, 120: 275, 60: 226, 20: 195, 1: 180 | hardware-target | V |
+
+## GPU
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| GPU | Mali-G31 (driver reports one core) | hardware-target | B |
+| Blended fill | ~925-950 Mpix/s, ~50 full-screen layers per 60 Hz frame | hardware-target | V |
+| Opaque fill | ~1.55-1.6 Gpix/s | hardware-target | V |
+| Shader ALU | fp32 7.2 GFLOPS, fp16 15.8 GFLOPS | hardware-target | V |
+| Draw call | ~12.4 us plain, ~0.7 us instanced | hardware-target | V |
+| 3D scene fit | 60,000-90,000 triangles per frame at full rate | hardware-target | V |
+| Driver on mainline | `mali_kbase` r54p2 out-of-tree (libmali-style) loaded; panfrost optional | 2026-12-05 dmesg | M |
+| GPU performance on mainline | not yet measured | - | M |
+
+## CPU and memory
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| CPU | 4x Cortex-A35, stock up to 1296 MHz (1248 typical under load) | hardware-target | V |
+| RAM visible | 918 MiB | hardware-target | B |
+| NEON fp32 FMA | ~1.5 GFLOPS per core, ~5.8 across four | hardware-target | B |
+| Synth voices per core | sine ~1080, Karplus-Strong ~1030, polyBLEP+SVF ~800 | hardware-target | V |
+| RAM bandwidth | read 2.3 GB/s one core, 3.4-3.8 all; write ~4.8 | hardware-target | B |
+| Mainline governor | `ondemand`, 1008 MHz observed, 55.9 C | 2026-12-05 | M |
+
+## Audio
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| Codec | RK817, ALSA, 48 kHz, 128-frame buffers F32 (S32 on hw:0,0) | hardware-target | V |
+| Outputs | one mono speaker + stereo 3.5 mm jack with plug detection | hardware-target | B |
+| Jack quirk | kernel switch reads backwards; `Playback Path` control is the truth (HP within 0.5-0.9 s) | hardware-target | V |
+| Full-load synth cost | 926 us median per 128-frame buffer, 1500 us slowest | hardware-target | V |
+| Mainline b image | both sound nodes `disabled` in the EE-clone DTB -> no sound cards; `snd-soc-rk817.ko` ships | 2026-12-05 | M |
+| Mainline r36s DTB | `rk817-sound` node is `okay` | rnix-r36s.dtb | M |
+| Mainline test | patched EE-clone DTB with `rk817-sound-simple` enabled, result pending | 2026-12-05 | M |
+
+## Controls
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| Joystick | `GO-Super Gamepad`, 4 axes, 17 buttons, zero-resting sticks | hardware-probe | V |
+| Mainline input | `r36s_Gamepad` present | 2026-12-05 | M |
+| Face buttons | printed Nintendo layout: A right, B bottom, X top, Y left; SDL numbers positionally (bottom 0, right 1, top 2, left 3) | hardware-target | B |
+| Stick update | ~56-58 changes per second (ADC polled ~60 Hz) | hardware-target | V |
+| Rumble motor | none on the board (GPIO 102 drivable, nothing attached) | hardware-target | B |
+| Microphone | none on the board | hardware-target | B |
+
+## Storage
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| eMMC speed | read ~46 MB/s, write ~14-28 MB/s | hardware-target | B |
+| TF2 speed | read 42.7 MB/s, write 31.1 MB/s | hardware-target | B |
+| Storage IRQ storm | `dw-mci` ff390000 irq 22 raises 1,100-5,000 irqs per 256 KB (about 70,000/s) on core 0; stalls frames up to 243 ms and drops audio up to 84 ms | hardware-target | V |
+| Cure | pin `dw-mci` irqs to core 3, game on cores 0-2 (`cradle/lib/native-launch.sh`) | hardware-target | V |
+| TF2 slot | only detected at boot (controller rebind needed otherwise) | hardware-target | B |
+| Mainline storage IRQ behavior | not yet measured | - | M |
+
+## USB, OTG and the two-console link
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| Vendor OTG | `dr_mode=otg` via `cradle-usb-otg.dtbo`; phy role at `.../usb2-phy@100/otg_mode`; requires `otg-port status=okay` | original.dtb, console-link.md | V |
+| VBUS interlock | never assert 5 V while `extcon0` reports `USB=1` | cradle-common.sh | B |
+| VBUS drive | `gpio-100` (5 V boost), `vbus_host` regulator; dwc2 is its consumer | 2026-12-05 | V |
+| Link numbers | 0.47 ms avg RTT (32 B), 0.49 ms (1,400 B), 0% loss | hardware-target 2026-11-13 | V |
+| HNP limit | an OTG guest advertises HNP and 5.10's dwc2 host (always `otg_port=1`) ping-pongs roles; guest duty needs `dr_mode=peripheral` | 2026-12-05 | V |
+| Mainline OTG | `dr_mode=otg` on 7.1.2; no `/sys/class/usb_role` node; `OTG_SWITCH` regulator present, disabled; extcon `USB=0 CDP=1` when cabled to laptop | 2026-12-05 | M |
+| Mainline gadget network | works: `169.254.170.2` on device, `169.254.170.1` on laptop, mDNS hostname `linux`, SSH root (default password `rocknix`) | 2026-12-05 | M |
+| Mainline link test | not yet run | - | M |
+
+Safety rules (both stacks):
+- Never assert 5 V on the OTG port while a computer or charger is feeding it (`USB=1`).
+- The host unit keeps 5 V on while linked; return to USB Ethernet (or power-cycle) before
+  plugging it into a computer.
+- 5 V also powers whatever is plugged in (a phone charges, a drive runs).
+
+## Power, thermal and charging
+
+| Fact | Value | Where | Applies |
+|---|---|---|---|
+| Peak SoC temp, 10 min full load | Black 81.5 C, Purple 83.5 C; both settle ~78 C | hardware-target | V |
+| Sustained CPU clock | Black ~1190 MHz avg, Purple ~1010 MHz (82% at 1008) | hardware-target | V |
+| Sustained GPU clock | ~495-505 MHz both | hardware-target | V |
+| Design target | plan on CPU ~1000 MHz and GPU 520 MHz under full load (Purple is the worst) | hardware-target | B |
+| Full-load draw | ~770-850 mA, ~5% battery per 10 min | hardware-target | B |
+| Charging | LEFT port only, 1.5 A input limit, 5 V, no PD; some chargers do not charge (CC resistors suspected) | hardware-target | B |
+| Battery | label 3500 mAh, gauge assumes 2808 mAh, not measured | hardware-target | B |
+
+## Not yet measured
+
+- Mainline: audio with the patched DTB (test pending), GPU performance, thermal under load,
+  the two-console link, Gameguy and Handy runs.
+- Vendor (from hardware-target's caveats): overclocking, ASTC with real content, battery
+  capacity, button-to-sound and button-to-picture latency, the purple's left stick.
+- Panel identification by eye: our panel's ROCKNIX name is only known to be `r36s_clone` by
+  matching timing numbers and a working boot.
