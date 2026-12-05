@@ -117,7 +117,8 @@ Sources:
 
 | App | Result |
 |---|---|
-| Gameguy | Runs inside the Sway session env (`XDG_RUNTIME_DIR=/var/run/0-runtime-dir`, `WAYLAND_DISPLAY=wayland-1`). Frame work mostly under 16 ms (141 of 224 under 16, 19 over), but average "waiting for the screen" 51.15 ms - to investigate (compositor/vsync, not game work). |
+| Gameguy | Runs inside the Sway session env (`XDG_RUNTIME_DIR=/var/run/0-runtime-dir`, `WAYLAND_DISPLAY=wayland-1`). Headless run: frame work mostly under 16 ms (141 of 224 under 16, 19 over), average "waiting for the screen" 51.15 ms (headless only). Visible run: screen updated every 17.09 ms, drawing 12.79 ms average of the 17.1 ms budget, 1223 of 1277 frames over 16 ms - thin margin, to investigate. |
+| Gameguy 10-min stress (`--stress 600`) | Peak 62.1 C, settles ~60-61 C, CPU alternating 1296/1008 MHz, GPU 560 MHz steady, sound via PulseAudio 48 kHz 128-frame buffer, correct face mapping, take written to `keep/takes/`. Vendor reference for the probe stress: 81.5 C peak / ~78 C settle. |
 | Handy | Runs: ALSA `default` 48 kHz 256 frames, gamepad found, clean exit. |
 | Gameguy over bare SSH | Fails: no usable SDL video driver outside the session (offscreen lacks EGL device enumeration, no kmsdrm). |
 
