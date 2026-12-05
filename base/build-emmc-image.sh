@@ -178,7 +178,7 @@ BLOCK='	<system>
 		<extension>.sh .SH</extension>
 		<command>sudo perfmax %GOVERNOR% %ROM%; nice -n -19 %ROM%; sudo perfnorm</command>
 		<platform>pc</platform>
-		<theme>ports</theme>
+		<theme>cradle</theme>
 		<manufacturer>sonofagoose</manufacturer>
 		<release>2026</release>
 		<hardware>native</hardware>
@@ -212,8 +212,22 @@ if [ -f "$WORK/src_root/roms.tar" ]; then
       --strip-components=1 --exclude='*.squashfs' \
       -xf "$WORK/src_root/roms.tar" -C "$WORK/dst_roms" 2>/dev/null || true
 fi
+# Seed clone-r36s console profile, ES input, audio, RetroArch, and /roms/themes so boot 1 skips gamepad wizard
+printf 'clone-r36s\n' > "$WORK/dst_boot/.console"
+if [ -f "$MNT_ROOT/home/ark/.quirks/es_input.cfg" ]; then
+  cp -f "$MNT_ROOT/home/ark/.quirks/es_input.cfg" "$MNT_ROOT/etc/emulationstation/es_input.cfg"
+  chown 1000:1000 "$MNT_ROOT/etc/emulationstation/es_input.cfg" 2>/dev/null || true
+fi
+if [ -f "$MNT_ROOT/home/ark/.quirks/asoundrc" ]; then
+  cp -f "$MNT_ROOT/home/ark/.quirks/asoundrc" "$MNT_ROOT/home/ark/.asoundrc"
+  chown 1000:1000 "$MNT_ROOT/home/ark/.asoundrc" 2>/dev/null || true
+fi
+[ -f "$MNT_ROOT/home/ark/.quirks/retroarch64.cfg" ] && cp -f "$MNT_ROOT/home/ark/.quirks/retroarch64.cfg" "$MNT_ROOT/home/ark/.config/retroarch/retroarch.cfg" 2>/dev/null || true
+[ -f "$MNT_ROOT/home/ark/.quirks/retroarch32.cfg" ] && cp -f "$MNT_ROOT/home/ark/.quirks/retroarch32.cfg" "$MNT_ROOT/home/ark/.config/retroarch32/retroarch.cfg" 2>/dev/null || true
+ln -sfn /roms/themes/ "$MNT_ROOT/home/ark/.emulationstation/themes"
+chown -h 1000:1000 "$MNT_ROOT/home/ark/.emulationstation/themes" 2>/dev/null || true
+
 mkdir -p "$WORK/dst_roms/ports" "$WORK/dst_roms/bios" "$WORK/dst_roms/tools"
-cp -f "$ROOT/cradle/Cradle.sh" "$WORK/dst_roms/ports/Cradle.sh"
 
 echo "==> eMMC image usage summary:"
 df -h "$WORK/dst_boot" "$WORK/dst_root" "$WORK/dst_roms"

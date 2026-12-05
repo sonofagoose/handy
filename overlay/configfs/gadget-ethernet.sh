@@ -127,3 +127,5 @@ fi
 echo "ethernet" | cradle_sudo tee /run/cradle/mode >/dev/null
 ip -4 addr show "$IF" >> "$LOG" 2>&1 || true
 log "READY: usb=$IF ip=$CRADLE_UNIT_IP udc=$UDC"
+echo "=== DMESG USB ===" >> "$LOG"
+dmesg | grep -iE 'dwc2|usb2phy|ff300000|otg|extcon|vbus' | tail -n 30 >> "$LOG" 2>&1 || true

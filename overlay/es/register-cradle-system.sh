@@ -17,7 +17,7 @@ BLOCK='	<system>
 		<extension>.sh .SH</extension>
 		<command>sudo perfmax %GOVERNOR% %ROM%; nice -n -19 %ROM%; sudo perfnorm</command>
 		<platform>pc</platform>
-		<theme>ports</theme>
+		<theme>cradle</theme>
 		<manufacturer>sonofagoose</manufacturer>
 		<release>2026</release>
 		<hardware>native</hardware>

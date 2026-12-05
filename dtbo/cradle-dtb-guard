@@ -9,10 +9,12 @@ TRIAL=/boot/cradle-dtb-trial
 DTB=/boot/rk3326-r36s-type1-panel1-linux.dtb
 [ -f "$TRIAL" ] || exit 0
 
-PREV="/boot/$(head -n1 "$TRIAL")"
-logger "cradle-dtb-guard: trial active (backup: $PREV); waiting up to 480s for /tmp/cradle-dtb-ok"
+PREV="/boot/$(sed -n '1p' "$TRIAL")"
+WAIT_S="$(sed -n '2p' "$TRIAL" | grep -E '^[0-9]+$' || true)"
+WAIT_S="${WAIT_S:-480}"
+logger "cradle-dtb-guard: trial active (backup: $PREV); waiting up to ${WAIT_S}s for /tmp/cradle-dtb-ok"
 
-for i in $(seq 1 480); do
+for i in $(seq 1 "$WAIT_S"); do
   if [ -f /tmp/cradle-dtb-ok ]; then
     rm -f "$TRIAL"
     sync
@@ -22,7 +24,23 @@ for i in $(seq 1 480); do
   sleep 1
 done
 
-logger "cradle-dtb-guard: NO confirmation in 480s — rolling back to $PREV and rebooting"
+logger "cradle-dtb-guard: NO confirmation in ${WAIT_S}s — saving rollback diagnostics and restoring $PREV"
+{
+  echo "=== CRADLE DTB ROLLBACK DIAGNOSTICS ($(date)) ==="
+  echo "Kernel: $(uname -r)"
+  echo "DR Mode: $(tr -d '\0' </proc/device-tree/usb@ff300000/dr_mode 2>/dev/null || echo ?)"
+  echo "OTG port: $(tr -d '\0' </proc/device-tree/syscon@ff2c0000/usb2-phy@100/otg-port/status 2>/dev/null || echo ?)"
+  echo "otg_mode: $(cat /sys/devices/platform/ff2c0000.syscon/ff2c0000.syscon:usb2-phy@100/otg_mode 2>/dev/null || echo ?)"
+  for f in /sys/class/extcon/*/state; do [ -r "$f" ] && echo "$f: $(tr '\n' ' ' <"$f")"; done
+  echo "UDC: $(ls /sys/class/udc 2>/dev/null || true)"
+  echo "gpio-100: $(awk '$1=="gpio-100"{print}' /sys/kernel/debug/gpio 2>/dev/null || true)"
+  echo "=== ff300000.usb/state ==="
+  cat /sys/kernel/debug/usb/ff300000.usb/state 2>/dev/null || true
+  echo "=== ip -4 addr ==="
+  ip -4 addr show 2>/dev/null || true
+  echo "=== dmesg USB ==="
+  dmesg | grep -iE 'dwc2|usb2phy|ff300000|otg|extcon|vbus|gadget|udc|configfs' | tail -n 60 || true
+} > /boot/cradle-dtb-rollback.log 2>&1 || true
 if [ -f "$PREV" ]; then
   cp -f "$PREV" "$DTB"
 fi

@@ -18,12 +18,20 @@ units:
     host_ip: "10.36.134.2"
     mac_dev: "02:36:00:00:86:01"
     mac_host: "02:36:00:00:86:02"
-    current_os: "dArkOS4Clone-20261008 + gameguy golden v2 [claimed by prior session; unverified today]"
-    current_kernel: "4.4.189 [claimed by prior session; unverified today]"
+    current_os: "dArkOS4Clone-20261126 + r36s-cradle overlay v3 [measured on hardware 2026-12-05]"
+    current_kernel: "5.10.252-arkos4clone (dual-kernel 4.4.189 verified) [measured on hardware 2026-12-05]"
+    current_dr_mode: "otg (otg-port=okay, extcon0 USB=1, gpio-100=lo) [measured on hardware 2026-12-05]"
+    emmc_image_sha256: "b92db6746c5fbd79b0bc6db44c837061361757f9bc197dd27644f9d75b9ac247"
+    tf2_card:
+      device: "mmcblk1p1"
+      label: "GAMEGUY"
+      fstype: "exfat"
+      usable_gib: 28.8
+      mounted: false
     target_os: "dArkOS4Clone-20261126 + r36s-cradle overlay v3"
     target_kernel: "5.10.252 (dual-kernel with 4.4.189 fallback)"
     target_dr_mode: "otg"
-    notes: "Primary development console for Cradle OTG suite, Gameguy, and Handy."
+    notes: "Primary development console for Cradle OTG suite, Gameguy, and Handy. Composite Dock (ECM+ACM+TF2 UMS), VBUS USB=1 interlock, and 5.10<->4.4 dual-kernel switch all verified on hardware."
 
   - id: 164
     name: "purple-164"
