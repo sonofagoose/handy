@@ -38,16 +38,29 @@ for _ in $(seq 1 20); do
 done
 
 if [ -n "$ROLE" ]; then
-  CUR="$(cat "$ROLE" 2>/dev/null || true)"
-  if [ "$CUR" != "peripheral" ] && [ "$CUR" != "device" ]; then
-    if [[ "$ROLE" == */usb_role/* ]]; then
-      cradle_write "$ROLE" "device" || true
-    else
-      cradle_write "$ROLE" "peripheral" || true
+  # A present UDC means we are already in gadget mode; writing the phy role can fail
+  # with EIO on peripheral-only DTBs and would abort the guest link for nothing.
+  if [ -n "$(ls /sys/class/udc 2>/dev/null)" ]; then
+    log "role: UDC present (gadget mode); skipping role write"
+  else
+    CUR="$(cat "$ROLE" 2>/dev/null || true)"
+    if [ "$CUR" != "peripheral" ] && [ "$CUR" != "device" ]; then
+      # Re-probe dwc2 after the role change so the gadget UDC comes back from host mode.
+      if [ -e /sys/bus/platform/drivers/dwc2/ff300000.usb ]; then
+        cradle_write /sys/bus/platform/drivers/dwc2/unbind ff300000.usb || true
+      fi
+      if [[ "$ROLE" == */usb_role/* ]]; then
+        cradle_write "$ROLE" "device" 2>/dev/null || true
+      else
+        cradle_write "$ROLE" "peripheral" 2>/dev/null || true
+      fi
+      if [ ! -e /sys/bus/platform/drivers/dwc2/ff300000.usb ]; then
+        cradle_write /sys/bus/platform/drivers/dwc2/bind ff300000.usb || true
+      fi
+      sleep 1
     fi
-    sleep 1
   fi
-  log "role($ROLE)=$(cat "$ROLE" 2>/dev/null || true)"
+  log "role($ROLE)=$(cat "$ROLE" 2>/dev/null || echo UNKNOWN)"
 else
   log "role: none found (ok if peripheral-only DTB)"
 fi

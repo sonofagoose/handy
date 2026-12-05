@@ -46,14 +46,25 @@ cradle_sudo modprobe usb_f_mass_storage 2>/dev/null || true
 mountpoint -q /sys/kernel/config || cradle_sudo mount -t configfs none /sys/kernel/config
 
 if ROLE="$(cradle_role_path 2>/dev/null)"; then
-  CUR="$(cat "$ROLE" 2>/dev/null || true)"
-  if [ "$CUR" != "peripheral" ] && [ "$CUR" != "device" ]; then
-    if [[ "$ROLE" == */usb_role/* ]]; then
-      cradle_write "$ROLE" "device" || true
-    else
-      cradle_write "$ROLE" "peripheral" || true
+  # A present UDC means we are already in gadget mode; the phy role write can fail on
+  # peripheral-only DTBs, so only touch it when there is no UDC at all.
+  if [ -z "$(ls /sys/class/udc 2>/dev/null)" ]; then
+    CUR="$(cat "$ROLE" 2>/dev/null || true)"
+    if [ "$CUR" != "peripheral" ] && [ "$CUR" != "device" ]; then
+      # Re-probe dwc2 after the role change so the gadget UDC comes back from host mode.
+      if [ -e /sys/bus/platform/drivers/dwc2/ff300000.usb ]; then
+        cradle_write /sys/bus/platform/drivers/dwc2/unbind ff300000.usb || true
+      fi
+      if [[ "$ROLE" == */usb_role/* ]]; then
+        cradle_write "$ROLE" "device" 2>/dev/null || true
+      else
+        cradle_write "$ROLE" "peripheral" 2>/dev/null || true
+      fi
+      if [ ! -e /sys/bus/platform/drivers/dwc2/ff300000.usb ]; then
+        cradle_write /sys/bus/platform/drivers/dwc2/bind ff300000.usb || true
+      fi
+      sleep 1
     fi
-    sleep 1
   fi
 fi
 

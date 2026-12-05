@@ -17,6 +17,11 @@ source "$SELF_DIR/cradle-common.sh"
 MODE="${1:-}"
 [ -n "$MODE" ] || { sed -n '2,10p' "$0"; exit 1; }
 
+LOG=/var/log/cradle-link.log
+[ -w /var/log ] || LOG=/tmp/cradle-link.log
+: >> "$LOG"
+link_log() { echo "[$(date +%T)] $*" | tee -a "$LOG" 2>/dev/null || echo "[$(date +%T)] $*"; }
+
 require_otg() {
   local dr
   dr="$(cradle_dr_mode)"
@@ -26,13 +31,55 @@ require_otg() {
   fi
 }
 
+dwc2_unbind() {
+  if [ -e /sys/bus/platform/drivers/dwc2/ff300000.usb ]; then
+    link_log "unbinding dwc2"
+    cradle_write /sys/bus/platform/drivers/dwc2/unbind ff300000.usb || true
+  fi
+}
+
+dwc2_bind() {
+  if [ ! -e /sys/bus/platform/drivers/dwc2/ff300000.usb ]; then
+    link_log "binding dwc2"
+    cradle_write /sys/bus/platform/drivers/dwc2/bind ff300000.usb || true
+  fi
+}
+
 enter_host_role() {
+  link_log "entering host role"
   cradle_sudo systemctl stop cradle-dhcp.service 2>/dev/null || true
   cradle_teardown_gadgets
   local role
-  role="$(cradle_role_path)" || { echo "ERROR: No USB role-switch sysfs node found." >&2; exit 1; }
-  cradle_write "$role" "host"
+  role="$(cradle_role_path)" || { link_log "ERROR: No USB role-switch sysfs node found."; return 1; }
+  # dwc2 must re-probe AFTER the role change or the port stays a gadget with no host bus.
+  dwc2_unbind
+  link_log "writing host to $role"
+  cradle_write "$role" "host" || { link_log "ERROR: role write failed"; return 1; }
+  sleep 0.5
+  link_log "role readback: $(cat "$role" 2>/dev/null || echo unknown)"
+  dwc2_bind
   sleep 1
+  link_log "dwc2 bound=$([ -e /sys/bus/platform/drivers/dwc2/ff300000.usb ] && echo yes || echo no) extcon=$(cradle_extcon_summary)"
+  cradle_sudo dmesg 2>/dev/null | grep -iE 'dwc2|usb2phy|otg' | tail -10 >> "$LOG" 2>&1 || true
+}
+
+link_abort() {
+  link_log "ABORT: $*"
+  cradle_vbus_off || true
+  local role
+  role="$(cradle_role_path 2>/dev/null || true)"
+  dwc2_unbind
+  if [ -n "$role" ]; then
+    cradle_write "$role" "peripheral" || true
+  fi
+  dwc2_bind
+  if systemctl list-unit-files cradle-usbnet.service >/dev/null 2>&1; then
+    cradle_sudo systemctl restart cradle-usbnet.service 2>/dev/null || true
+  else
+    "$SELF_DIR/gadget-ethernet.sh" interactive >> "$LOG" 2>&1 || true
+  fi
+  echo "Link failed: $* (returned to USB Ethernet; log $LOG)" >&2
+  exit 1
 }
 
 case "$MODE" in
@@ -47,40 +94,61 @@ case "$MODE" in
     ;;
   link-host)
     require_otg
+    cradle_detect_unit
+    link_log "link-host requested (unit $CRADLE_UNIT_ID)"
     if cradle_vbus_fed; then
+      link_log "SAFETY REFUSAL: external 5V on OTG port (extcon USB=1)"
       echo "SAFETY REFUSAL: Unplug laptop/charger from OTG port first (extcon reports USB=1)!" >&2
       exit 2
     fi
     cradle_sudo modprobe cdc_ether 2>/dev/null || true
     cradle_sudo modprobe cdc_ncm 2>/dev/null || true
-    enter_host_role
-    cradle_vbus_on
+    enter_host_role || link_abort "host role bring-up failed"
+    if ! cradle_vbus_on; then
+      link_abort "could not enable 5V VBUS"
+    fi
     mkdir -p /run/cradle
     echo "link-host" | cradle_sudo tee /run/cradle/mode >/dev/null
-    echo "Host link active (5V VBUS ON). Waiting up to 45s for peer R36S (02:36:00:00:NN:02)..."
+    link_log "host link active (5V on); waiting 45s for peer MAC 02:36:00:00:NN:02"
     LIF=""
     PEER_N=""
     for _ in $(seq 1 90); do
       for d in /sys/class/net/*; do
+        bn="$(basename "$d")"
+        [ "$bn" = "lo" ] && continue
         m="$(cat "$d/address" 2>/dev/null || true)"
-        if [[ "$m" =~ ^02:36:00:00:([0-9a-f]{2}):02$ ]]; then
-          LIF="$(basename "$d")"
-          PEER_N="$((16#${BASH_REMATCH[1]}))"
-          break
-        fi
+        # Never match our own gadget MACs (they also end in :02).
+        [ "$m" = "$CRADLE_HOST_MAC" ] && continue
+        [ "$m" = "$CRADLE_DEV_MAC" ] && continue
+        [[ "$m" =~ ^02:36:00:00:([0-9a-f]{2}):02$ ]] || continue
+        drv="$(basename "$(readlink -f "$d/device/driver" 2>/dev/null || true)")"
+        case "$drv" in
+          cdc_ether|cdc_ncm|rndis_host|"") ;;
+          *) link_log "skip $bn ($m): driver $drv"; continue ;;
+        esac
+        LIF="$bn"
+        PEER_N="$((16#${BASH_REMATCH[1]}))"
+        break
       done
       [ -n "$LIF" ] && break
       sleep 0.5
     done
     if [ -z "$LIF" ]; then
-      echo "No peer R36S appeared within 45s. Leaving host active or run 'cradle eth' to revert." >&2
-      exit 1
+      link_log "timeout: no peer interface appeared"
+      link_log "extcon: $(cradle_extcon_summary)"
+      cradle_sudo dmesg 2>/dev/null | grep -iE 'dwc2|usb2phy|otg|cdc_ether' | tail -15 >> "$LOG" 2>&1 || true
+      link_abort "no peer R36S appeared within 45s"
     fi
     cradle_sudo ip addr flush dev "$LIF" || true
-    cradle_sudo ip addr add "10.36.${PEER_N}.2/24" dev "$LIF"
-    cradle_sudo ip link set "$LIF" up
+    cradle_sudo ip addr replace "10.36.${PEER_N}.2/24" dev "$LIF" || link_abort "could not assign 10.36.${PEER_N}.2 on $LIF"
+    cradle_sudo ip link set "$LIF" up || link_abort "could not bring $LIF up"
+    link_log "LINKED: peer=unit_${PEER_N} remote=10.36.${PEER_N}.1 local=10.36.${PEER_N}.2 iface=${LIF}"
     echo "LINKED: peer=unit_${PEER_N} remote=10.36.${PEER_N}.1 local=10.36.${PEER_N}.2 iface=${LIF}"
-    ping -c 3 -W 1 "10.36.${PEER_N}.1" || true
+    if ping -c 3 -W 1 "10.36.${PEER_N}.1"; then
+      link_log "peer responds to ping"
+    else
+      link_log "WARNING: peer interface found but no ping reply"
+    fi
     ;;
   tether)
     require_otg
