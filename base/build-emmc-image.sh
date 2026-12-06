@@ -159,7 +159,7 @@ for s in ssh.service sshd.service; do
   fi
 done
 
-PUB_KEY="${CRADLE_SSH_PUB:-/home/moth/Projects/gameguy/.tools/ssh/gameguy_r36s.pub}"
+PUB_KEY="${CRADLE_SSH_PUB:-/home/moth/Projects/treaty/.tools/ssh/gameguy_r36s.pub}"
 if [ -f "$PUB_KEY" ]; then
   install -m 644 -o root -g root "$PUB_KEY" "$MNT_ROOT/etc/ssh/cradle_authorized_keys"
   CONF=$'AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/cradle_authorized_keys /etc/ssh/gameguy_authorized_keys\nStrictModes no'

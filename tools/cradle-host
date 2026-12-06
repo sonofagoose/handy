@@ -22,7 +22,7 @@ find_key() {
     "${CRADLE_SSH_KEY:-}" \
     "$HOME/.ssh/cradle_r36s" \
     "$ROOT/.ssh/cradle_r36s" \
-    "$ROOT/../gameguy/.tools/ssh/gameguy_r36s"; do
+    "$ROOT/../treaty/.tools/ssh/gameguy_r36s"; do
     [ -n "$k" ] && [ -f "$k" ] && { echo "$k"; return 0; }
   done
   echo "ERROR: SSH private key not found (set CRADLE_SSH_KEY or place ~/.ssh/cradle_r36s)" >&2

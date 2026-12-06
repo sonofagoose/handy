@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-LOADER="${CRADLE_RK_LOADER:-$ROOT/../gameguy/.tools/rkbin/rk3326_loader_v2.12.140.bin}"
+LOADER="${CRADLE_RK_LOADER:-$ROOT/../treaty/.tools/rkbin/rk3326_loader_v2.12.140.bin}"
 SRC="${1:?usage: flash-emmc-usb.sh IMAGE.img [--parts 1,3]}"
 PARTS=""
 [ "${2:-}" = "--parts" ] && PARTS="${3:?--parts needs a list like 1,3}"

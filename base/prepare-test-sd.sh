@@ -126,7 +126,7 @@ ln -sf /etc/systemd/system/cradle-dhcp.service "$MNT_ROOT/etc/systemd/system/mul
 ln -sf /etc/systemd/system/cradle-dtb-guard.service "$MNT_ROOT/etc/systemd/system/multi-user.target.wants/cradle-dtb-guard.service"
 
 # Pre-install SSH public key & StrictModes no so Boot #1 accepts SSH over 10.36.<N>.1 immediately
-PUB_KEY="${CRADLE_SSH_PUB:-/home/moth/Projects/gameguy/.tools/ssh/gameguy_r36s.pub}"
+PUB_KEY="${CRADLE_SSH_PUB:-/home/moth/Projects/treaty/.tools/ssh/gameguy_r36s.pub}"
 if [ -f "$PUB_KEY" ]; then
   install -m 644 -o root -g root "$PUB_KEY" "$MNT_ROOT/etc/ssh/cradle_authorized_keys"
   CONF=$'AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/cradle_authorized_keys /etc/ssh/gameguy_authorized_keys\nStrictModes no'
