@@ -29,7 +29,10 @@ Three layers, so that the bottom one can be changed without redoing the top two.
    buttons (the kernel's display interface, ALSA and the input devices, with no SDL between), and
    it sets the screen's mode itself, by its timing. Then it runs from a folder on any R36S system,
    and it gets exactly the mode it asks for: today it takes the first of four modes the black's
-   system lists near 60, which is 59.73 Hz (see "What is measured"). This work is in `gameguy`.
+   system lists near 60, which is 59.73 Hz (see "What is measured"). This work is in `gameguy`: it
+   is step 0.19 of its road, a Rust crate that Handy shares, and it comes once the game's move from
+   Zig to Rust has been proved on SDL, so that one thing changes at a time
+   (`gameguy/docs/engine.md`, "The language", 2026-12-05).
 2. **Cradle is a thin layer on a stock system.** One device-tree overlay, one small service that
    keeps the link, and the menu, with one backend for each family of system. It is installed onto
    an image as released. It is never a fork of one.
